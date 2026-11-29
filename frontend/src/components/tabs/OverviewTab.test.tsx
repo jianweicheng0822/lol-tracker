@@ -8,6 +8,11 @@ vi.mock("../../hooks/useIsMobile", () => ({
   STACK_BREAKPOINT: 1100,
 }));
 
+// PRO is only shown to admins while in testing; most tests below look at it as an admin
+vi.mock("../../hooks/useIsAdmin", () => ({
+  useIsAdmin: vi.fn(() => true),
+}));
+
 vi.mock("../sidebar/OverviewSidebar", () => ({
   default: () => <div data-testid="overview-sidebar">Sidebar</div>,
 }));
@@ -49,6 +54,7 @@ vi.mock("../../api", () => ({
 }));
 
 import { useIsMobile } from "../../hooks/useIsMobile";
+import { useIsAdmin } from "../../hooks/useIsAdmin";
 
 describe("OverviewTab", () => {
   const defaultProps = {
@@ -69,6 +75,7 @@ describe("OverviewTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useIsMobile).mockReturnValue(false);
+    vi.mocked(useIsAdmin).mockReturnValue(true);
     sessionStorage.clear();
   });
 
@@ -86,6 +93,12 @@ describe("OverviewTab", () => {
   it("shows upgrade banner when tier is 0", () => {
     render(<OverviewTab {...defaultProps} tier={0} />);
     expect(screen.getByText(/Unlock AI match coaching/)).toBeInTheDocument();
+  });
+
+  it("hides PRO from visitors who aren't admins while it's in testing", () => {
+    vi.mocked(useIsAdmin).mockReturnValue(false);
+    render(<OverviewTab {...defaultProps} tier={0} />);
+    expect(screen.queryByText(/Unlock AI match coaching/)).not.toBeInTheDocument();
   });
 
   it("shows 'See Plans' button when tier 0", () => {

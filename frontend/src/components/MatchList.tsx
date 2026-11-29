@@ -40,6 +40,8 @@ type MatchListProps = {
   isLoadingMore?: boolean;
   hasMore?: boolean;
   tier?: number;
+  /** Show the AI analysis button (while PRO is in testing, only admins and subscribers see it). */
+  showPro?: boolean;
   onShowUpgrade?: () => void;
 };
 
@@ -421,7 +423,7 @@ function InlineScoreboard({
   );
 }
 
-export default function MatchList({ matches, region, puuid, onLoadMore, isLoadingMore, hasMore, tier = 0, onShowUpgrade }: MatchListProps) {
+export default function MatchList({ matches, region, puuid, onLoadMore, isLoadingMore, hasMore, tier = 0, showPro = true, onShowUpgrade }: MatchListProps) {
   const ddVersion = useDdragonVersion();
   const imgBase = ddragonBase(ddVersion);
   const hasArena = matches.some((m) => isArenaQueue(m.queueId));
@@ -696,17 +698,19 @@ export default function MatchList({ matches, region, puuid, onLoadMore, isLoadin
                       flexShrink: 0,
                     }}
                   >
-                    <AiButton
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (tier === 1) {
-                          setAiMatch(m);
-                        } else if (onShowUpgrade) {
-                          onShowUpgrade();
-                        }
-                      }}
-                      locked={tier !== 1}
-                    />
+                    {showPro && (
+                      <AiButton
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (tier === 1) {
+                            setAiMatch(m);
+                          } else if (onShowUpgrade) {
+                            onShowUpgrade();
+                          }
+                        }}
+                        locked={tier !== 1}
+                      />
+                    )}
                     <ChevronButton
                       expanded={isExpanded}
                       onClick={(e) => {

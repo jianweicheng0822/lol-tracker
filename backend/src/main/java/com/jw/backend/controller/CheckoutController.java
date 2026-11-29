@@ -1,6 +1,7 @@
 package com.jw.backend.controller;
 
 import com.jw.backend.entity.AppUser;
+import com.jw.backend.service.FeedbackService;
 import com.jw.backend.service.SubscriptionService;
 import com.stripe.Stripe;
 import com.stripe.model.Customer;
@@ -21,6 +22,7 @@ import java.util.Map;
 public class CheckoutController {
 
     private final SubscriptionService subscriptionService;
+    private final FeedbackService feedbackService;
 
     @Value("${stripe.secret-key:}")
     private String stripeSecretKey;
@@ -31,8 +33,9 @@ public class CheckoutController {
     @Value("${app.base-url:http://localhost:5173}")
     private String appBaseUrl;
 
-    public CheckoutController(SubscriptionService subscriptionService) {
+    public CheckoutController(SubscriptionService subscriptionService, FeedbackService feedbackService) {
         this.subscriptionService = subscriptionService;
+        this.feedbackService = feedbackService;
     }
 
     @PostConstruct
@@ -47,6 +50,11 @@ public class CheckoutController {
         if (principal == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("error", "Authentication required"));
+        }
+        // PRO is still in testing and is not sold until Riot approves the product: admins only
+        if (!feedbackService.isAdmin(principal.getName())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "PRO is not available yet"));
         }
         if (stripeSecretKey.isBlank()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)

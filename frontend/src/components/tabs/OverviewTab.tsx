@@ -6,6 +6,7 @@ import MatchList from "../MatchList";
 import LpSparkline from "../sidebar/LpSparkline";
 import UpgradeModal from "../UpgradeModal";
 import { COLORS } from "../../utils/colors";
+import { useIsAdmin } from "../../hooks/useIsAdmin";
 
 // Lazy-loaded so Recharts (~340 kB) is only downloaded when the modal is opened
 const PerformanceModal = lazy(() => import("../PerformanceModal"));
@@ -34,6 +35,9 @@ export default function OverviewTab({
   const isStacked = useIsMobile(STACK_BREAKPOINT);
   const [showPerformanceModal, setShowPerformanceModal] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  // PRO is still in testing: only admins see it, plus anyone who already subscribed
+  const isAdmin = useIsAdmin();
+  const showPro = isAdmin || tier > 0;
   const [bannerDismissed, setBannerDismissed] = useState(
     () => sessionStorage.getItem("upgrade_banner_dismissed") === "1"
   );
@@ -55,7 +59,7 @@ export default function OverviewTab({
           onViewChampions={() => onTabChange("champions")}
         />
         <div>
-          {tier === 0 && !bannerDismissed && (
+          {showPro && tier === 0 && !bannerDismissed && (
             <div style={styles.upgradeBanner}>
               <div style={styles.bannerLeft}>
                 <span style={styles.proBadge}>PRO</span>
@@ -92,6 +96,7 @@ export default function OverviewTab({
             isLoadingMore={isLoadingMore}
             hasMore={hasMore}
             tier={tier}
+            showPro={showPro}
             onShowUpgrade={() => setShowUpgradeModal(true)}
           />
         </div>

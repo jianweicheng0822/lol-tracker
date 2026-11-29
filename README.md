@@ -78,7 +78,7 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 
 **Usage Analytics** — Admins see visitors (new and returning), feature use, pages, referrers and recent activity at `/admin/usage`, plus a daily summary email. Events are written in the background, capped per day and kept for 180 days
 
-**Subscriptions** — FREE and PRO via Stripe. Everything except AI coaching is free; PRO ($4.99/month) adds AI match coaching. Stripe is in test mode, so checkout takes Stripe's test cards and nothing is actually charged
+**Subscriptions** — FREE and PRO via Stripe. Everything except AI coaching is free; PRO ($4.99/month) adds AI match coaching. Stripe is in test mode, so checkout takes Stripe's test cards and nothing is actually charged. While PRO is in testing (until the Riot production key is approved), the upgrade banner, the AI button and checkout are shown only to admins and existing subscribers
 
 ## Architecture
 

@@ -69,7 +69,7 @@ export function TermsPage() {
               LoL Tracker is a free, independent fan-made website for looking up League of Legends
               players by Riot ID: ranked standings and LP history, match history and scoreboards,
               champion statistics, live games and leaderboards. Game data comes from the official
-              Riot Games API. An optional paid plan ("PRO") adds AI-generated match analysis.
+              Riot Games API. All of these features are free.
             </p>
           ),
         },
@@ -111,24 +111,15 @@ export function TermsPage() {
           ),
         },
         {
-          heading: "PRO subscription",
+          heading: "Future paid features",
           body: (
             <p>
-              PRO is a monthly subscription (currently US$4.99 per month) billed through Stripe. It
-              renews automatically each month until you cancel. You can cancel at any time from your
-              account; you keep PRO until the end of the period you've paid for. Payments are not
-              refunded for partial months, except where the law requires it. If we change the price, we
-              will tell you before the change applies to you. AI analysis has daily usage limits.
-            </p>
-          ),
-        },
-        {
-          heading: "AI analysis",
-          body: (
-            <p>
-              AI analysis is generated automatically by a third-party language model (OpenAI) from your
-              match statistics. It can be wrong or incomplete, is for entertainment and self-improvement
-              only, and isn't professional advice.
+              We are testing an optional paid plan ("PRO") with AI-generated match analysis. It is not
+              available to the public and nothing on the Service is for sale today. If we launch it, it
+              will be optional, the features above will stay free, and we will update these terms with
+              the price, billing and cancellation details before anyone can buy it. AI analysis is
+              generated automatically by a third-party language model from match statistics; it can be
+              wrong or incomplete and isn't professional advice.
             </p>
           ),
         },
@@ -147,8 +138,7 @@ export function TermsPage() {
             <p>
               The Service is provided by an independent developer. We try to keep it running and
               accurate, but it may be unavailable, slow, or show out-of-date data, for example when the
-              Riot Games API is down. We may change, add or remove features, or shut the Service down. If
-              we shut down PRO, active subscriptions will be cancelled and not renewed.
+              Riot Games API is down. We may change, add or remove features, or shut the Service down.
             </p>
           ),
         },
@@ -158,8 +148,7 @@ export function TermsPage() {
             <p>
               The Service is provided "as is" and "as available", without warranties of any kind. To the
               fullest extent the law allows, we are not liable for any indirect or consequential damages,
-              or for losses arising from your use of the Service, and our total liability for any claim is
-              limited to the amount you paid us in the 12 months before the claim.
+              or for losses arising from your use of the Service.
             </p>
           ),
         },
@@ -227,10 +216,6 @@ export function PrivacyPage() {
                 <strong>Feedback:</strong> your message, the email address if you choose to give one,
                 your username if you're logged in, the page you were on and your browser type.
               </li>
-              <li>
-                <strong>AI analysis questions:</strong> what you type into the AI chat (see "Services we
-                use" below). We don't keep these conversations after the answer is sent.
-              </li>
             </ul>
           ),
         },
@@ -238,13 +223,11 @@ export function PrivacyPage() {
           heading: "Payments",
           body: (
             <p>
-              PRO payments are handled entirely by Stripe. Your card details go directly to Stripe and
-              never reach our servers. We keep only the Stripe customer and subscription ids and your
-              subscription status, so we know whether your account has PRO. Stripe's use of your data is
-              covered by the{" "}
-              <a href="https://stripe.com/privacy" target="_blank" rel="noopener noreferrer" style={styles.link}>
-                Stripe Privacy Policy
-              </a>.
+              Nothing on the Service is for sale today, so we don't collect any payment information. If
+              we launch the paid plan we are testing, payments will be handled by Stripe: card details
+              would go directly to Stripe and never reach our servers, and we would keep only the Stripe
+              customer and subscription ids and the subscription status. We will update this policy
+              before that happens.
             </p>
           ),
         },
@@ -277,7 +260,6 @@ export function PrivacyPage() {
           body: (
             <ul style={styles.list}>
               <li>to run the Service: show stats, keep you logged in, save your favorites and history;</li>
-              <li>to provide PRO and AI analysis to subscribers;</li>
               <li>to answer feedback and fix bugs;</li>
               <li>to prevent abuse (rate limits, spam protection) and keep the Service secure;</li>
               <li>to see which features are used, so we know what to improve.</li>
@@ -292,14 +274,13 @@ export function PrivacyPage() {
               <ul style={styles.list}>
                 <li><strong>Riot Games API</strong>: to look up game data for the players you search.</li>
                 <li><strong>Amazon Web Services</strong>: hosts our servers and database in the United States.</li>
-                <li><strong>Stripe</strong>: processes PRO payments.</li>
+                <li><strong>Cloudflare</strong>: delivers the site and protects it from attacks, which means it handles your IP address and requests.</li>
                 <li><strong>Google and Discord</strong>: only if you choose to sign in with them.</li>
-                <li>
-                  <strong>OpenAI</strong>: when a PRO user asks for AI analysis, the relevant match
-                  statistics and the question are sent to OpenAI to generate the answer. Under OpenAI's
-                  API terms, this data isn't used to train their models.
-                </li>
               </ul>
+              <p>
+                If we launch the paid plan we are testing, it would also use Stripe (payments) and
+                OpenAI (AI analysis of match statistics); we will update this policy first.
+              </p>
               <p>
                 We may also disclose information if the law requires it. We don't sell or rent personal
                 information to anyone.
@@ -321,8 +302,7 @@ export function PrivacyPage() {
           heading: "Your choices and rights",
           body: (
             <p>
-              You can remove favorites and clear your search history yourself, and cancel PRO at any
-              time. To get a copy of your account data, correct it, or delete your account and its data,
+              You can remove favorites and clear your search history yourself. To get a copy of your account data, correct it, or delete your account and its data,
               email <EmailLink /> (or use the Feedback button) with your username; we'll handle it
               within 30 days. Depending on where you live (for example in the
               EU, UK or California), you may have additional rights under local law, and we will honor

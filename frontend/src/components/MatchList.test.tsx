@@ -166,6 +166,20 @@ describe("MatchList", () => {
     expect(screen.queryByTitle("Analyze with AI")).not.toBeInTheDocument();
   });
 
+  it("shows no AI button at all when PRO is hidden", () => {
+    render(
+      <MatchList
+        matches={[makeMatchSummary()]}
+        region="NA"
+        puuid="test"
+        tier={0}
+        showPro={false}
+      />,
+    );
+    expect(screen.queryByTitle("Analyze with AI")).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/PRO feature/)).not.toBeInTheDocument();
+  });
+
   it("treats Arena placement 1-4 as win", () => {
     const match = makeMatchSummary({
       queueId: 1700,

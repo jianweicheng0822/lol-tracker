@@ -10,8 +10,9 @@ import AuthModal from "./AuthModal";
 import LinkedAccountsModal from "./LinkedAccountsModal";
 import Toast from "./Toast";
 import FeedbackButton from "./FeedbackButton";
-import { fetchAdminStatus, setAuthToken } from "../api";
+import { setAuthToken } from "../api";
 import { useAuth } from "../hooks/useAuth";
+import { useIsAdmin } from "../hooks/useIsAdmin";
 import { COLORS } from "../utils/colors";
 import { PAGE_MAX_WIDTH, PAGE_GUTTER } from "../utils/layout";
 import type { Region } from "../types";
@@ -41,16 +42,7 @@ export default function AppHeader({ showSearch = true, showLogo = true, searchDe
   const [searchOpen, setSearchOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  // Which username the server said is an admin; compared to the current one so a stale answer never shows
-  const [adminFor, setAdminFor] = useState<string | null>(null);
-  const isAdmin = isLoggedIn && username !== null && adminFor === username;
-
-  useEffect(() => {
-    if (!isLoggedIn || !username) return;
-    let active = true;
-    fetchAdminStatus().then((admin) => { if (active) setAdminFor(admin ? username : null); });
-    return () => { active = false; };
-  }, [isLoggedIn, username]);
+  const isAdmin = useIsAdmin();
 
   // Close the account menu on outside click or Escape
   useEffect(() => {

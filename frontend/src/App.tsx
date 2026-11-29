@@ -18,6 +18,8 @@ import AdminFeedbackPage from "./pages/AdminFeedbackPage";
 import AdminMetricsPage from "./pages/AdminMetricsPage";
 import { usePageTracking } from "./hooks/usePageTracking";
 import FeedbackButton from "./components/FeedbackButton";
+import SiteFooter from "./components/SiteFooter";
+import { TermsPage, PrivacyPage } from "./pages/LegalPage";
 
 /**
  * A player page keyed by its path, so opening another player (search, "Try in: EUW", a link on
@@ -58,11 +60,14 @@ export default function App() {
       <Route path="/live/:region/:gameName/:tag" element={<WithRegion><LiveMatchPage /></WithRegion>} />
       <Route path="/checkout/success" element={<CheckoutSuccessPage />} />
       <Route path="/checkout/cancel" element={<CheckoutCancelPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/oauth-callback" element={<OAuthCallbackPage />} />
       <Route path="/admin/feedback" element={<AdminFeedbackPage />} />
       <Route path="/admin/usage" element={<AdminMetricsPage />} />
       <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      <SiteFooter />
       <FeedbackButton />
     </main>
   );

@@ -26,6 +26,8 @@ describe("pageName", () => {
     expect(pageName("/leaderboard")).toBe("leaderboard");
     expect(pageName("/multi-search")).toBe("multi_search");
     expect(pageName("/checkout/success")).toBe("checkout");
+    expect(pageName("/terms")).toBe("legal");
+    expect(pageName("/privacy")).toBe("legal");
     expect(pageName("/nope")).toBe("not_found");
   });
 

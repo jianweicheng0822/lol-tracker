@@ -136,7 +136,8 @@ const styles: Record<string, React.CSSProperties> = {
   page: {
     display: "flex",
     flexDirection: "column",
-    minHeight: "100vh",
+    // Leave room for the site footer, so its legal links show without scrolling
+    minHeight: "calc(100vh - 180px)",
     // A soft gold glow over the page's navy gradient
     background: "radial-gradient(circle at 50% 40%, rgba(200,155,60,0.10), transparent 50%)",
     color: COLORS.textPrimary,

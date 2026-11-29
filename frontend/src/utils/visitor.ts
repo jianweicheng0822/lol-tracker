@@ -48,6 +48,7 @@ export function pageName(pathname: string): string | null {
   if (pathname === "/leaderboard") return "leaderboard";
   if (pathname === "/multi-search") return "multi_search";
   if (pathname.startsWith("/checkout/")) return "checkout";
+  if (pathname === "/terms" || pathname === "/privacy") return "legal";
   return "not_found";
 }
 

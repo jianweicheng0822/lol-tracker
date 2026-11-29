@@ -54,6 +54,7 @@ const PAGE_LABELS: Record<string, string> = {
   leaderboard: "Leaderboard",
   multi_search: "Multi-search",
   checkout: "Checkout",
+  legal: "Terms / Privacy",
   not_found: "Not found",
 };
 

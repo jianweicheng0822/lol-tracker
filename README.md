@@ -24,14 +24,15 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 - **Accessible.** Checked with axe-core (0 violations on every page); every control works from the keyboard, and the layout holds down to a 320px-wide phone.
 - **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget.
 - **Its own data pipeline.** A scheduled job records matches and LP for tracked players, building the LP history Riot doesn't provide: 140K+ matches and 35K+ LP snapshots for 1,200+ players so far.
-- **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. An audit of the numbers found feature use counted about twice over (a script polling the API with a browser user agent, and requests pages make on their own); both are now excluded. → [Real usage](#real-usage)
+- **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. Bot traffic that had nearly doubled reported usage (a script polling the API with a browser user agent) was found and removed, along with requests pages make on their own. → [Real usage](#real-usage)
 - **Streaming AI coaching behind a PRO tier.** Match analysis streams from OpenAI over Server-Sent Events. PRO is granted only by signature-verified Stripe webhooks (Stripe runs in test mode, so no real charges).
 
 ## Real usage
 
-The badge at the top is the live count from the site's own analytics. In the first month after launch (Nov 8 – Dec 7, 2026):
+The badge at the top is the live count from the site's own analytics. Since launch on Nov 8, 2026:
 
-- **1,100+ unique visitors**, about 40 a day, more than half arriving from search engines (Bing, DuckDuckGo, Brave, Yahoo)
+- **1,100+ unique visitors in 4 weeks** (reached Dec 5), about 40 a day, over half from organic search (Bing, DuckDuckGo, Brave, Yahoo)
+- **Bot traffic removed:** a script polling the API with a browser user agent had nearly doubled reported usage; it's now filtered out, past data included
 - **38% opened a player profile** and 10% went on to open a full match
 - **5% came back** on another day
 

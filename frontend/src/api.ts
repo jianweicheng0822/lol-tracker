@@ -483,10 +483,16 @@ export async function fetchMultiSearch(players: string[], region: string) {
   return res.json();
 }
 
-export async function fetchLiveGame(puuid: string, region: string) {
+/**
+ * Marks a request the page makes by itself (the home page's leaderboard preview, the live-game
+ * check when a player page opens), so usage analytics don't count it as someone using the feature.
+ */
+const AUTO_LOAD: RequestInit = { headers: { "X-Auto-Load": "1" } };
+
+export async function fetchLiveGame(puuid: string, region: string, auto = false) {
   const res = await fetchWithTimeout(
     `${BASE}/api/live-game?puuid=${encodeURIComponent(puuid)}&region=${region}`,
-    fetchOpts()
+    fetchOpts(auto ? AUTO_LOAD : undefined)
   );
   // 204: not in a game (older backends answered 404)
   if (res.status === 204 || res.status === 404) return null;
@@ -494,10 +500,10 @@ export async function fetchLiveGame(puuid: string, region: string) {
   return res.json();
 }
 
-export async function fetchLeaderboard(region: string, queue: string, tier: string, page = 0, size = 50) {
+export async function fetchLeaderboard(region: string, queue: string, tier: string, page = 0, size = 50, auto = false) {
   const res = await fetchWithTimeout(
     `${BASE}/api/leaderboard?region=${encodeURIComponent(region)}&queue=${encodeURIComponent(queue)}&tier=${encodeURIComponent(tier)}&page=${page}&size=${size}`,
-    fetchOpts()
+    fetchOpts(auto ? AUTO_LOAD : undefined)
   );
   if (!res.ok) throw new Error(await readErrorMessage(res));
   return res.json();

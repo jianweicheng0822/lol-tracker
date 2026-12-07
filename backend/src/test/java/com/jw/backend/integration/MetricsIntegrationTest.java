@@ -110,25 +110,24 @@ class MetricsIntegrationTest extends BaseIntegrationSupport {
     }
 
     @Test
-    void report_doesNotCountIpVisitorsAsVisitors_butCountsTheirEvents() {
+    void report_countsTheOAuthRedirectAsAnAction_andLeavesOutOtherIpEvents() {
         LocalDate today = metricsService.today();
         String oauthHop = "ip-0123456789abcdef01234567";
         insert(A, null, "page_view", "home", today);
         // A, signing in with Google: the callback is a redirect without the visitor header
         insert(oauthHop, null, "login_oauth", "google", today);
-        // Only seen through ip- ids: no visitor at all
-        insert("ip-aaaaaaaaaaaaaaaaaaaaaaaa", null, "player_view", "NA", today);
+        // Scripts polling the API without the visitor header (saved before they were skipped)
+        insert("ip-aaaaaaaaaaaaaaaaaaaaaaaa", null, "leaderboard", "EUW", today);
         insert("ip-bbbbbbbbbbbbbbbbbbbbbbbb", null, "page_view", "home", today.minusDays(1));
 
         MetricsReport report = metricsService.lastDays(7);
 
-        assertEquals(new MetricsReport.Totals(1, 1, 0, 2, 2, 0), report.totals());
-        assertEquals(new MetricsReport.Day(today, 1, 1, 1, 2), report.daily().get(6));
-        // Days with only ip- events keep their page views and actions
-        assertEquals(new MetricsReport.Day(today.minusDays(1), 0, 0, 1, 0), report.daily().get(5));
-        assertEquals(List.of(new MetricsReport.Count("login_oauth", 1, 0), new MetricsReport.Count("player_view", 1, 0)),
-                report.features());
-        assertEquals(List.of(new MetricsReport.Count("home", 2, 1)), report.pages());
+        assertEquals(new MetricsReport.Totals(1, 1, 0, 1, 1, 0), report.totals());
+        assertEquals(new MetricsReport.Day(today, 1, 1, 1, 1), report.daily().get(6));
+        assertEquals(new MetricsReport.Day(today.minusDays(1), 0, 0, 0, 0), report.daily().get(5));
+        assertEquals(List.of(new MetricsReport.Count("login_oauth", 1, 0)), report.features());
+        assertEquals(List.of(new MetricsReport.Count("home", 1, 1)), report.pages());
+        assertTrue(report.recent().stream().noneMatch(r -> "leaderboard".equals(r.event())));
     }
 
     private void insert(String visitor, String username, String event, String detail, LocalDate day) {

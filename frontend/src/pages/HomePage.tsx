@@ -49,7 +49,7 @@ export default function HomePage() {
   }, [isLoggedIn]);
 
   useEffect(() => {
-    fetchLeaderboard("NA", "RANKED_SOLO_5x5", "challenger", 0, LEADERBOARD_FETCH_SIZE)
+    fetchLeaderboard("NA", "RANKED_SOLO_5x5", "challenger", 0, LEADERBOARD_FETCH_SIZE, true)
       .then((data: { entries: LeaderboardEntry[] }) => {
         setTopPlayers(data.entries.slice(0, PREVIEW_SIZE));
         const picks = pickDemoPlayers(data.entries.slice(PREVIEW_SIZE), "NA");

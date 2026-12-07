@@ -52,6 +52,8 @@ public class UsageEventService {
                     // frontend/playwright.smoke.config.ts
                     + "loltrackersmoke",
             Pattern.CASE_INSENSITIVE);
+    /** The one event a real browser sends without the visitor header (a redirect). */
+    static final String NO_HEADER_EVENT = "login_oauth";
     static final int DETAIL_MAX = 100;
     static final int USERNAME_MAX = 255;
 
@@ -88,6 +90,9 @@ public class UsageEventService {
     public void record(String event, String detail, HttpServletRequest request) {
         String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
         if (isBot(userAgent)) return;
+        // The site sends its visitor id with every call. Without one it's a script polling the
+        // API with a browser user agent, except the OAuth callback, which is a browser redirect.
+        if (!hasVisitorHeader(request) && !NO_HEADER_EVENT.equals(event)) return;
         Principal principal = request.getUserPrincipal();
         String username = principal != null ? principal.getName() : null;
         String visitor = visitorId(request.getHeader(VISITOR_HEADER), request.getRemoteAddr(), userAgent);
@@ -136,6 +141,11 @@ public class UsageEventService {
         } catch (DataAccessException e) {
             log.warn("Couldn't purge old usage events: {}", e.getMessage());
         }
+    }
+
+    static boolean hasVisitorHeader(HttpServletRequest request) {
+        String header = request.getHeader(VISITOR_HEADER);
+        return header != null && VISITOR_ID.matcher(header).matches();
     }
 
     static boolean isBot(String userAgent) {

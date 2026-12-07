@@ -24,9 +24,10 @@ import java.util.Map;
  * visits while logged out, so testing the site doesn't count as real use.</p>
  *
  * <p>Only visitors the frontend identified count as visitors. An {@code ip-} id is a request
- * without one, mostly the OAuth callback: a browser redirect from someone the frontend already
- * counts, and a new id every day, so counting it would add a visitor per login. Its events still
- * count as actions.</p>
+ * without one. The OAuth callback is the only real one (a browser redirect from someone the
+ * frontend already counts, and a new id every day, so counting it would add a visitor per login):
+ * it counts as an action. Any other {@code ip-} event is a script calling the API with a browser
+ * user agent, and is left out entirely.</p>
  */
 @Service
 public class MetricsService {
@@ -54,6 +55,7 @@ public class MetricsService {
                 FROM usage_events e
                 WHERE e.created_at >= :start AND e.created_at < :end
                   AND e.visitor_id NOT IN (SELECT visitor_id FROM admin_visitors)
+                  AND (e.visitor_id NOT LIKE 'ip-%' OR e.event = 'login_oauth')
             ),
             firsts AS (
                 SELECT visitor_id, MIN(created_at) AS first_at FROM usage_events

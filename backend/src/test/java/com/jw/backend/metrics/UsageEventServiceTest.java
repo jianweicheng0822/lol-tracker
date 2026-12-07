@@ -45,6 +45,23 @@ class UsageEventServiceTest {
     }
 
     @Test
+    void record_skipsScriptsWithoutTheVisitorHeader_butNotTheOAuthRedirect() {
+        MockHttpServletRequest script = new MockHttpServletRequest("GET", "/api/leaderboard");
+        script.addHeader("User-Agent", CHROME);
+        service.record("leaderboard", "EUW", script);
+        script.addHeader("X-Visitor-Id", "bad id!");
+        service.record("leaderboard", "EUW", script);
+        verifyNoInteractions(jdbc);
+
+        MockHttpServletRequest redirect = new MockHttpServletRequest("GET", "/api/oauth2/google/callback");
+        redirect.addHeader("User-Agent", CHROME);
+        redirect.setRemoteAddr("203.0.113.9");
+        service.record("login_oauth", "google", redirect);
+        verify(jdbc).update(startsWith("INSERT INTO usage_events"),
+                eq("login_oauth"), startsWith("ip-"), isNull(), eq("google"));
+    }
+
+    @Test
     void record_skipsTheSmokeTests() {
         // A real Chrome user agent, plus the marker from frontend/playwright.smoke.config.ts
         MockHttpServletRequest req = new MockHttpServletRequest();

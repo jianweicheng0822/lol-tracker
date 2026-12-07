@@ -77,7 +77,7 @@ async function fetchPlayerData(
     fetchMatchSummaries(account.puuid, region, MATCH_PAGE_SIZE),
     fetchRanked(account.puuid, region).catch((e) => { console.error("Ranked fetch failed:", e); return []; }),
     getAuthToken() ? checkIsFavorite(account.puuid) : Promise.resolve(false),
-    fetchLiveGame(account.puuid, region).catch(() => null),
+    fetchLiveGame(account.puuid, region, true).catch(() => null),
   ]);
   const stats = await fetchStats(account.puuid, region, MATCH_PAGE_SIZE);
 

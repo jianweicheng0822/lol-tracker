@@ -18,6 +18,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Component
 public class UsageTrackingInterceptor implements HandlerInterceptor {
 
+    /** Sent by the frontend on requests the page makes without the user asking (frontend/src/api.ts). */
+    static final String AUTO_LOAD_HEADER = "X-Auto-Load";
+
     private final ObjectProvider<UsageEventService> usageEvents;
 
     public UsageTrackingInterceptor(ObjectProvider<UsageEventService> usageEvents) {
@@ -28,6 +31,9 @@ public class UsageTrackingInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
                                 Object handler, Exception ex) {
         if (ex != null) return;
+        // The page loaded this by itself (the home page's leaderboard preview, the live-game check
+        // on a player page): nobody chose to use the feature
+        if (request.getHeader(AUTO_LOAD_HEADER) != null) return;
         String event = eventFor(request.getMethod(), request.getRequestURI());
         if (event == null || !succeeded(event, response)) return;
         UsageEventService service = usageEvents.getIfAvailable();

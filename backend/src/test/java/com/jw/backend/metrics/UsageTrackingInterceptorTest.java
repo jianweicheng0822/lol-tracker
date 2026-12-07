@@ -51,6 +51,17 @@ class UsageTrackingInterceptorTest {
     }
 
     @Test
+    void afterCompletion_skipsWhatThePageLoadedByItself() {
+        when(provider.getIfAvailable()).thenReturn(service);
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/leaderboard");
+        req.addHeader("X-Auto-Load", "1");
+
+        interceptor.afterCompletion(req, new MockHttpServletResponse(), null, null);
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void afterCompletion_skipsFailures() {
         when(provider.getIfAvailable()).thenReturn(service);
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/summoner");

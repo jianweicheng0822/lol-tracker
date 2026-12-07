@@ -503,6 +503,14 @@ describe("fetchLeaderboard", () => {
     );
   });
 
+  it("marks only the automatic preview load with X-Auto-Load", async () => {
+    mockOk({ entries: [], totalEntries: 0 });
+    await fetchLeaderboard("NA", "RANKED_SOLO_5x5", "challenger", 0, 20, true);
+    expect(mockFetch.mock.calls[0][1].headers["X-Auto-Load"]).toBe("1");
+    await fetchLeaderboard("NA", "RANKED_SOLO_5x5", "challenger", 0, 20);
+    expect(mockFetch.mock.calls[1][1].headers["X-Auto-Load"]).toBeUndefined();
+  });
+
   it("throws on failure", async () => {
     mockFail("Error");
     await expect(fetchLeaderboard("NA", "RANKED_SOLO_5x5", "challenger")).rejects.toThrow("Error");
@@ -515,6 +523,15 @@ describe("fetchLiveGame", () => {
   it("returns the game when the player is in one", async () => {
     mockOk({ gameId: 1 });
     expect(await fetchLiveGame("p1", "NA")).toEqual({ gameId: 1 });
+  });
+
+  it("sends X-Auto-Load only for the automatic check", async () => {
+    mockOk({ gameId: 1 });
+    await fetchLiveGame("p1", "NA", true);
+    expect(mockFetch.mock.calls[0][1].headers["X-Auto-Load"]).toBe("1");
+    mockOk({ gameId: 1 });
+    await fetchLiveGame("p1", "NA");
+    expect(mockFetch.mock.calls[1][1].headers["X-Auto-Load"]).toBeUndefined();
   });
 
   it("returns null when the player isn't in a game (204, or 404 from older backends)", async () => {

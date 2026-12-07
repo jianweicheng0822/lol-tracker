@@ -141,7 +141,7 @@ describe("HomePage", () => {
 
   it("fetches leaderboard preview on mount", () => {
     render(<HomePage />);
-    expect(api.fetchLeaderboard).toHaveBeenCalledWith("NA", "RANKED_SOLO_5x5", "challenger", 0, 20);
+    expect(api.fetchLeaderboard).toHaveBeenCalledWith("NA", "RANKED_SOLO_5x5", "challenger", 0, 20, true);
   });
 
   it("renders leaderboard preview card when data loads", async () => {

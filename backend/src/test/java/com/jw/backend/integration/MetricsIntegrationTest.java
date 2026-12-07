@@ -2,6 +2,7 @@ package com.jw.backend.integration;
 
 import com.jw.backend.metrics.MetricsReport;
 import com.jw.backend.metrics.MetricsService;
+import com.jw.backend.metrics.UsageEventService;
 import com.jw.backend.security.JwtUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,9 +40,13 @@ class MetricsIntegrationTest extends BaseIntegrationSupport {
     @Autowired
     private JwtUtil jwtUtil;
 
+    @Autowired
+    private UsageEventService usageEventService;
+
     @BeforeEach
     void clean() {
         jdbc.update("DELETE FROM usage_events");
+        jdbc.update("DELETE FROM archived_visitors");
     }
 
     @Test
@@ -141,6 +146,26 @@ class MetricsIntegrationTest extends BaseIntegrationSupport {
         insert("cccccccccccccccc-1", null, "player_view", "NA", today.minusDays(100));
         insert("ip-0123456789abcdef01234567", null, "login_oauth", "google", today);
 
+        assertEquals(2, metricsService.uniqueVisitors());
+    }
+
+    @Test
+    void purgeOld_keepsPurgedVisitorsInTheAllTimeCount_butNotAdmins() {
+        LocalDate today = metricsService.today();
+        insert(A, null, "page_view", "home", today.minusDays(200));
+        insert(A, null, "page_view", "home", today);
+        insert(C, null, "page_view", "home", today.minusDays(200));
+        // An admin's browser, entirely past the retention window
+        insert(ADMIN_BROWSER, "metricsadmin", "login", null, today.minusDays(200));
+        insert("ip-0123456789abcdef01234567", null, "login_oauth", "google", today.minusDays(200));
+        assertEquals(2, metricsService.uniqueVisitors());
+
+        usageEventService.purgeOld();
+        // Running it again changes nothing
+        usageEventService.purgeOld();
+
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM usage_events", Integer.class));
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM archived_visitors", Integer.class));
         assertEquals(2, metricsService.uniqueVisitors());
     }
 

@@ -33,7 +33,7 @@ class PublicStatsControllerTest {
 
         ResponseEntity<Map<String, Object>> res = controller.visitorsBadge();
 
-        assertEquals(Map.of("schemaVersion", 1, "label", "unique visitors (6 mo)", "message", "1,183",
+        assertEquals(Map.of("schemaVersion", 1, "label", "unique visitors", "message", "1,183",
                 "color", "c8aa6e", "cacheSeconds", 3600), res.getBody());
         assertTrue(res.getHeaders().getCacheControl().contains("max-age=3600"));
     }

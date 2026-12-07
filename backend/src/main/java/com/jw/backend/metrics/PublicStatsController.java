@@ -23,7 +23,7 @@ import java.util.Map;
 public class PublicStatsController {
 
     static final Duration REFRESH = Duration.ofHours(1);
-    static final String LABEL = "unique visitors (6 mo)";
+    static final String LABEL = "unique visitors";
     static final String COLOR = "c8aa6e";
 
     private final MetricsService metricsService;

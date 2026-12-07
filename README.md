@@ -19,7 +19,7 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 ## Engineering highlights
 
 - **Zero-downtime deploys on a single 1 GB server.** Each release starts next to the running one (blue/green) and nginx switches over only once it's healthy; if it never gets healthy, the old version keeps serving. Measured during a deploy: 0 failed requests out of 1,046. → [Deployment](#deployment)
-- **1,000+ automated tests gate every deploy.** 563 frontend unit tests, 463 backend unit and 27 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
+- **1,000+ automated tests gate every deploy.** 563 frontend unit tests, 463 backend unit and 28 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
 - **Security-reviewed.** OAuth sign-in hardened against login CSRF, per-visitor rate limits behind Cloudflare, Stripe webhook signature checks, and CodeQL scanning with 0 open alerts. → [Security](#security)
 - **Accessible.** Checked with axe-core (0 violations on every page); every control works from the keyboard, and the layout holds down to a 320px-wide phone.
 - **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget.
@@ -86,7 +86,7 @@ What that says: people find the site through search, look up one player and leav
 
 **Accounts** — Username/password or Google/Discord sign-in. Signed-in users can change their username and link Google or Discord to an existing account to sign in with it. Without an account, everything except AI coaching and favorites is available
 
-**Usage Analytics** — Admins see visitors (new and returning), feature use, pages, referrers and recent activity at `/admin/usage`, plus a daily summary email. Events are written in the background, capped per day and kept for 180 days. Only what a visitor chose to do counts as feature use: loads the page makes by itself (the home page's leaderboard preview, the live-game check when a player page opens) are marked and skipped, and API calls without the site's visitor id (scripts posing as a browser) are left out
+**Usage Analytics** — Admins see visitors (new and returning), feature use, pages, referrers and recent activity at `/admin/usage`, plus a daily summary email. Events are written in the background, capped per day and kept for 180 days (the visitors in purged events are archived, so the all-time count on the README badge never shrinks). Only what a visitor chose to do counts as feature use: loads the page makes by itself (the home page's leaderboard preview, the live-game check when a player page opens) are marked and skipped, and API calls without the site's visitor id (scripts posing as a browser) are left out
 
 **Legal pages** — Terms of Service (`/terms`) and Privacy Policy (`/privacy`), linked from a footer on every page along with Riot's required notice
 
@@ -130,7 +130,7 @@ The React app is built into the Spring Boot image and served by it, so one conta
 |-------|------:|------|----------------|
 | Frontend unit | 563 | Vitest, React Testing Library | Components, pages, hooks, utilities, API client |
 | Backend unit | 463 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
-| Backend integration | 27 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
+| Backend integration | 28 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
 | End-to-end | 20 | Playwright | 10 user journeys, each on desktop and phone |
 | Smoke | 3 | Playwright | The live site, right after each deploy |
 
@@ -465,6 +465,7 @@ PostgreSQL with Flyway-managed migrations. The schema is validated at startup (`
 | `V9__add_feedback.sql` | Adds `feedback` table for messages sent from the feedback form |
 | `V10__add_usage_events.sql` | Adds `usage_events` table for page views and feature use |
 | `V11__add_released_usernames.sql` | Holds a username given up by a rename for 24 hours, so nobody else can take it while old tokens still carry it |
+| `V12__add_archived_visitors.sql` | Keeps the visitors whose events were purged after 180 days, so the all-time visitor count never shrinks |
 
 </details>
 

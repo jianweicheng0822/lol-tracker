@@ -102,14 +102,19 @@ public class MetricsService {
     }
 
     /**
-     * Unique visitors in everything still kept (events are kept for 180 days), counted the same
-     * way as the report: ids the frontend sent, minus every browser an admin ever used.
+     * Unique visitors since launch, counted the same way as the report: ids the frontend sent,
+     * minus every browser an admin ever used. Includes visitors whose events were purged
+     * (archived_visitors), so the number never goes down.
      */
     public long uniqueVisitors() {
         Long n = jdbc.queryForObject("""
-                SELECT COUNT(DISTINCT visitor_id) FROM usage_events
-                WHERE visitor_id NOT LIKE 'ip-%'
-                  AND visitor_id NOT IN (SELECT visitor_id FROM usage_events WHERE username IN (:admins))
+                SELECT COUNT(*) FROM (
+                    SELECT visitor_id FROM usage_events WHERE visitor_id NOT LIKE 'ip-%'
+                    UNION
+                    SELECT visitor_id FROM archived_visitors a
+                    WHERE NOT EXISTS (SELECT 1 FROM unnest(a.usernames) u WHERE u IN (:admins))
+                ) v
+                WHERE visitor_id NOT IN (SELECT visitor_id FROM usage_events WHERE username IN (:admins))
                 """, new MapSqlParameterSource("admins", admins), Long.class);
         return n == null ? 0 : n;
     }

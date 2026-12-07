@@ -131,13 +131,26 @@ public class UsageEventService {
         return true;
     }
 
-    /** Drop events older than the retention window, once a day. */
+    /**
+     * Drop events older than the retention window, once a day. The visitors in them are kept in
+     * archived_visitors first (in the same statement), so the all-time visitor count stays right.
+     */
     @Scheduled(cron = "0 30 3 * * *", zone = "UTC")
     public void purgeOld() {
         Timestamp cutoff = Timestamp.from(clock.instant().minus(Duration.ofDays(retentionDays)));
         try {
-            int removed = jdbc.update("DELETE FROM usage_events WHERE created_at < ?", cutoff);
-            if (removed > 0) log.info("Removed {} usage events older than {} days", removed, retentionDays);
+            int archived = jdbc.update("""
+                    WITH gone AS (
+                        DELETE FROM usage_events WHERE created_at < ? RETURNING visitor_id, username
+                    )
+                    INSERT INTO archived_visitors (visitor_id, usernames)
+                    SELECT visitor_id,
+                           COALESCE(array_agg(DISTINCT username) FILTER (WHERE username IS NOT NULL), '{}')
+                    FROM gone WHERE visitor_id NOT LIKE 'ip-%' GROUP BY visitor_id
+                    ON CONFLICT (visitor_id) DO UPDATE SET usernames = ARRAY(
+                        SELECT DISTINCT u FROM unnest(archived_visitors.usernames || EXCLUDED.usernames) u)
+                    """, cutoff);
+            if (archived > 0) log.info("Purged usage events older than {} days ({} visitors archived)", retentionDays, archived);
         } catch (DataAccessException e) {
             log.warn("Couldn't purge old usage events: {}", e.getMessage());
         }

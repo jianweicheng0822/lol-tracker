@@ -12,20 +12,30 @@
 
 A full-stack League of Legends stats site with AI match coaching: search any player by Riot ID for their rank, match history, champion performance and LP over time. Built with Spring Boot, React and PostgreSQL, and run in production on AWS with automated testing, security scanning and zero-downtime deploys.
 
-**Live:** [https://loltracker.lol](https://loltracker.lol)
+**Live:** [https://loltracker.lol](https://loltracker.lol) &nbsp; ![Unique visitors, counted live by the site's own analytics](https://img.shields.io/endpoint?url=https%3A%2F%2Floltracker.lol%2Fapi%2Fstats%2Fvisitors-badge)
 
 ![Demo: searching a Challenger player, their LP progression chart, an expanded match scoreboard, per-champion stats, then the leaderboard](screenshots/demo.gif)
 
 ## Engineering highlights
 
 - **Zero-downtime deploys on a single 1 GB server.** Each release starts next to the running one (blue/green) and nginx switches over only once it's healthy; if it never gets healthy, the old version keeps serving. Measured during a deploy: 0 failed requests out of 1,046. → [Deployment](#deployment)
-- **1,000+ automated tests gate every deploy.** 563 frontend unit tests, 461 backend unit and 26 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
+- **1,000+ automated tests gate every deploy.** 563 frontend unit tests, 463 backend unit and 27 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
 - **Security-reviewed.** OAuth sign-in hardened against login CSRF, per-visitor rate limits behind Cloudflare, Stripe webhook signature checks, and CodeQL scanning with 0 open alerts. → [Security](#security)
 - **Accessible.** Checked with axe-core (0 violations on every page); every control works from the keyboard, and the layout holds down to a 320px-wide phone.
 - **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget.
 - **Its own data pipeline.** A scheduled job records matches and LP for tracked players, building the LP history Riot doesn't provide: 140K+ matches and 35K+ LP snapshots for 1,200+ players so far.
-- **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning.
+- **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. An audit of the numbers found feature use counted about twice over (a script polling the API with a browser user agent, and requests pages make on their own); both are now excluded. → [Real usage](#real-usage)
 - **Streaming AI coaching behind a PRO tier.** Match analysis streams from OpenAI over Server-Sent Events. PRO is granted only by signature-verified Stripe webhooks (Stripe runs in test mode, so no real charges).
+
+## Real usage
+
+The badge at the top is the live count from the site's own analytics. In the first month after launch (Nov 8 – Dec 7, 2026):
+
+- **1,100+ unique visitors**, about 40 a day, more than half arriving from search engines (Bing, DuckDuckGo, Brave, Yahoo)
+- **38% opened a player profile** and 10% went on to open a full match
+- **5% came back** on another day
+
+What that says: people find the site through search, look up one player and leave, so retention, not reach, is the weak spot.
 
 ## Screenshots
 
@@ -119,8 +129,8 @@ The React app is built into the Spring Boot image and served by it, so one conta
 | Suite | Count | Tool | What it covers |
 |-------|------:|------|----------------|
 | Frontend unit | 563 | Vitest, React Testing Library | Components, pages, hooks, utilities, API client |
-| Backend unit | 461 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
-| Backend integration | 26 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
+| Backend unit | 463 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
+| Backend integration | 27 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
 | End-to-end | 20 | Playwright | 10 user journeys, each on desktop and phone |
 | Smoke | 3 | Playwright | The live site, right after each deploy |
 
@@ -426,6 +436,7 @@ Interactive Swagger UI is available at `/swagger-ui.html` when the app is runnin
 | | PUT | `/api/admin/feedback/{id}` | Mark feedback resolved or open (admins only) |
 | Usage | POST | `/api/nav` | Record a page view (named so ad blockers don't drop it) |
 | | GET | `/api/admin/usage` | Visitors, feature use, pages and referrers (admins only) |
+| | GET | `/api/stats/visitors-badge` | Unique-visitor count as a shields.io badge (the only public usage number; refreshed hourly) |
 | Leaderboard | GET | `/api/leaderboard` | Regional ranked leaderboard (Challenger/Grandmaster/Master) |
 | Live Game | GET | `/api/live-game` | Active game data via Spectator API |
 | Multi-Search | POST | `/api/multi-search` | Batch player lookup |

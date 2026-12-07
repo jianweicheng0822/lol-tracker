@@ -130,6 +130,20 @@ class MetricsIntegrationTest extends BaseIntegrationSupport {
         assertTrue(report.recent().stream().noneMatch(r -> "leaderboard".equals(r.event())));
     }
 
+    @Test
+    void uniqueVisitors_countsKnownIdsOnce_withoutAdminsOrIpIds() {
+        LocalDate today = metricsService.today();
+        insert(A, null, "page_view", "home", today.minusDays(40));
+        insert(A, null, "page_view", "home", today);
+        insert(B, null, "page_view", "home", today);
+        // B's browser later logged in as an admin: that browser never counts
+        insert(B, "metricsadmin", "login", null, today);
+        insert("cccccccccccccccc-1", null, "player_view", "NA", today.minusDays(100));
+        insert("ip-0123456789abcdef01234567", null, "login_oauth", "google", today);
+
+        assertEquals(2, metricsService.uniqueVisitors());
+    }
+
     private void insert(String visitor, String username, String event, String detail, LocalDate day) {
         Timestamp at = Timestamp.from(day.atTime(LocalTime.NOON).atZone(metricsService.zone()).toInstant());
         jdbc.update("INSERT INTO usage_events (event, visitor_id, username, detail, created_at) VALUES (?, ?, ?, ?, ?)",

@@ -101,6 +101,19 @@ public class MetricsService {
         return LocalDate.now(clock.withZone(zone));
     }
 
+    /**
+     * Unique visitors in everything still kept (events are kept for 180 days), counted the same
+     * way as the report: ids the frontend sent, minus every browser an admin ever used.
+     */
+    public long uniqueVisitors() {
+        Long n = jdbc.queryForObject("""
+                SELECT COUNT(DISTINCT visitor_id) FROM usage_events
+                WHERE visitor_id NOT LIKE 'ip-%'
+                  AND visitor_id NOT IN (SELECT visitor_id FROM usage_events WHERE username IN (:admins))
+                """, new MapSqlParameterSource("admins", admins), Long.class);
+        return n == null ? 0 : n;
+    }
+
     /** The last {@code days} days, today included. */
     public MetricsReport lastDays(int days) {
         int n = Math.max(1, Math.min(MAX_DAYS, days));

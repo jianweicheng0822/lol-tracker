@@ -266,7 +266,7 @@ docker run -p 8080:8080 \
 ### Backend
 | Technology | Purpose |
 |------------|---------|
-| Java 21 / Spring Boot 3.5 | Web framework and REST API (built and run on Java 25 in production) |
+| Java 21 / Spring Boot 4.2 | Web framework and REST API (built and run on Java 25 in production) |
 | Spring Security + JWT | Stateless authentication (jjwt) |
 | Spring Data JPA | Database access (repositories) |
 | PostgreSQL | Relational database |

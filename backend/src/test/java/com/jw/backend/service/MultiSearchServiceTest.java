@@ -1,6 +1,6 @@
 package com.jw.backend.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.jw.backend.dto.ChampionMasteryDto;
 import com.jw.backend.dto.MultiSearchPlayerDto;
 import com.jw.backend.dto.RankedEntryDto;

@@ -5,8 +5,8 @@
  */
 package com.jw.backend;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.jw.backend.region.RiotRegion;
 import com.jw.backend.service.MatchHistoryService;
 import com.jw.backend.service.RiotApiService;

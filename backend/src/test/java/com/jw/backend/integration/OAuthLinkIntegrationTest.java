@@ -5,7 +5,7 @@
  */
 package com.jw.backend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.jw.backend.repository.AppUserRepository;
 import com.jw.backend.repository.OAuthAccountRepository;
 import com.jw.backend.service.OAuth2Service;

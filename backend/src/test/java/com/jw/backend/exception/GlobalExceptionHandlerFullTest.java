@@ -203,7 +203,7 @@ class GlobalExceptionHandlerFullTest {
     /** Verify that an unknown path is a 404, not a 500. */
     @Test
     void handleRequestError_noResource_returns404() {
-        NoResourceFoundException ex = new NoResourceFoundException(HttpMethod.GET, ".env");
+        NoResourceFoundException ex = new NoResourceFoundException(HttpMethod.GET, "/.env", ".env");
 
         ResponseEntity<ApiErrorResponse> response = handler.handleRequestError(ex, fakeRequest);
 

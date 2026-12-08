@@ -1,6 +1,6 @@
 package com.jw.backend.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.jw.backend.dto.MatchDetailDto;
 import com.jw.backend.dto.MatchSummaryDto;
 import org.junit.jupiter.api.BeforeEach;

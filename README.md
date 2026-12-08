@@ -19,7 +19,7 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 ## Engineering highlights
 
 - **Zero-downtime deploys on a single 1 GB server.** Each release starts next to the running one (blue/green) and nginx switches over only once it's healthy; if it never gets healthy, the old version keeps serving. Measured during a deploy: 0 failed requests out of 1,046. → [Deployment](#deployment)
-- **1,000+ automated tests gate every deploy.** 563 frontend unit tests, 463 backend unit and 28 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
+- **1,000+ automated tests gate every deploy.** 563 frontend unit tests, 464 backend unit and 28 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
 - **Security-reviewed.** OAuth sign-in hardened against login CSRF, per-visitor rate limits behind Cloudflare, Stripe webhook signature checks, and CodeQL scanning with 0 open alerts. → [Security](#security)
 - **Accessible.** Checked with axe-core (0 violations on every page); every control works from the keyboard, and the layout holds down to a 320px-wide phone.
 - **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget.
@@ -130,7 +130,7 @@ The React app is built into the Spring Boot image and served by it, so one conta
 | Suite | Count | Tool | What it covers |
 |-------|------:|------|----------------|
 | Frontend unit | 563 | Vitest, React Testing Library | Components, pages, hooks, utilities, API client |
-| Backend unit | 463 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
+| Backend unit | 464 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
 | Backend integration | 28 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
 | End-to-end | 20 | Playwright | 10 user journeys, each on desktop and phone |
 | Smoke | 3 | Playwright | The live site, right after each deploy |
@@ -272,7 +272,7 @@ docker run -p 8080:8080 \
 | PostgreSQL | Relational database |
 | Redis 7 | Cache for Riot API responses (cache-aside, per-endpoint TTLs) |
 | Flyway | Database schema migrations |
-| Spring WebFlux | WebClient for OpenAI streaming |
+| Spring WebClient | Reactive HTTP client for OpenAI streaming |
 | Stripe Java SDK | Payments and subscription management |
 | Springdoc OpenAPI | Swagger UI and API documentation |
 | Testcontainers | Integration tests with real PostgreSQL |

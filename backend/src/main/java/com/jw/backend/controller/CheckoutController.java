@@ -109,7 +109,10 @@ public class CheckoutController {
         if (user.getStripeSubscriptionId() != null && !stripeSecretKey.isBlank()) {
             try {
                 Subscription sub = Subscription.retrieve(user.getStripeSubscriptionId());
-                result.put("currentPeriodEnd", sub.getCurrentPeriodEnd());
+                // The billing period lives on the subscription item since API version 2025-03-31
+                if (sub.getItems() != null && !sub.getItems().getData().isEmpty()) {
+                    result.put("currentPeriodEnd", sub.getItems().getData().get(0).getCurrentPeriodEnd());
+                }
                 result.put("cancelAtPeriodEnd", sub.getCancelAtPeriodEnd());
             } catch (Exception ignored) {
             }

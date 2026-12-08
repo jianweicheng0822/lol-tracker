@@ -166,7 +166,7 @@
 		<dependency>
 			<groupId>com.stripe</groupId>
 			<artifactId>stripe-java</artifactId>
-			<version>28.4.0</version>
+			<version>34.2.0</version>
 		</dependency>
 	</dependencies>
 
@@ -248,7 +248,6 @@
 						<configuration>
 							<excludes>
 								<exclude>com/jw/backend/controller/CheckoutController.class</exclude>
-								<exclude>com/jw/backend/controller/StripeWebhookController.class</exclude>
 							</excludes>
 							<rules>
 								<rule>

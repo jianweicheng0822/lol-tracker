@@ -77,6 +77,8 @@ describe("PerformanceModal", () => {
     const { container } = render(<PerformanceModal puuid="test" onClose={onClose} />);
     await waitFor(() => screen.getByText("Ranked Progression"));
     const overlay = container.firstChild as HTMLElement;
+    // A real click: press and release both on the overlay
+    fireEvent.mouseDown(overlay);
     fireEvent.click(overlay);
     expect(onClose).toHaveBeenCalled();
   });

@@ -187,6 +187,34 @@ describe("AuthModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("stays open when a drag starts in the password field and ends on the backdrop", async () => {
+    const user = userEvent.setup();
+    render(<AuthModal onSuccess={onSuccess} onClose={onClose} />);
+    const password = screen.getByLabelText("Password");
+    const backdrop = password.closest("[style*='position: fixed']")!;
+    // Selecting text past the dialog's edge: press in the input, release over the backdrop
+    await user.pointer([
+      { keys: "[MouseLeft>]", target: password },
+      { target: backdrop },
+      { keys: "[/MouseLeft]", target: backdrop },
+    ]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("selects the password after a failed login so it can be retyped", async () => {
+    vi.mocked(api.login).mockRejectedValue(new Error("Invalid username or password"));
+    const user = userEvent.setup();
+    render(<AuthModal onSuccess={onSuccess} onClose={onClose} />);
+    await user.type(screen.getByPlaceholderText("Username"), "testuser");
+    await user.type(screen.getByLabelText("Password"), "wrongpass");
+    await user.click(screen.getByRole("button", { name: "Log In" }));
+    await screen.findByText("Invalid username or password");
+    const password = screen.getByLabelText<HTMLInputElement>("Password");
+    expect(password).toHaveFocus();
+    expect([password.selectionStart, password.selectionEnd]).toEqual([0, "wrongpass".length]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   // --- OAuth2 tests ---
 
   it("shows Google button when provider is configured", async () => {

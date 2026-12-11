@@ -8,6 +8,7 @@ import { useLocation } from "react-router-dom";
 import { submitFeedback, type FeedbackType } from "../api";
 import { COLORS } from "../utils/colors";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import Toast from "./Toast";
 
 // Must match the backend's checks in FeedbackRequest
@@ -64,6 +65,7 @@ export default function FeedbackButton({ variant = "floating" }: { variant?: "fl
 
 export function FeedbackModal({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
   useBodyScrollLock();
+  const backdrop = useBackdropClose(onClose);
   const { pathname, search } = useLocation();
   const [type, setType] = useState<FeedbackType>("bug");
   const [message, setMessage] = useState("");
@@ -96,7 +98,7 @@ export function FeedbackModal({ onClose, onSent }: { onClose: () => void; onSent
   }
 
   return (
-    <div onClick={onClose} style={styles.backdrop}>
+    <div {...backdrop} style={styles.backdrop}>
       <div
         role="dialog"
         aria-modal="true"

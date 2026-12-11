@@ -13,6 +13,7 @@ import { COLORS } from "../utils/colors";
 import { isArenaQueue } from "../utils/ddragon";
 import { championDisplayName, useChampionNames } from "../utils/champion";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 
 type Props = {
   match: MatchSummary;
@@ -58,6 +59,7 @@ type Message = { role: "user" | "assistant"; content: string };
  */
 export default function AiChatModal({ match, onClose }: Props) {
   useBodyScrollLock();
+  const backdrop = useBackdropClose(onClose);
   const championNames = useChampionNames();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -117,7 +119,7 @@ export default function AiChatModal({ match, onClose }: Props) {
 
   return (
     <div
-      onClick={onClose}
+      {...backdrop}
       style={{
         position: "fixed",
         inset: 0,

@@ -10,6 +10,7 @@ import { changeUsername, fetchLinkedAccounts, fetchOAuthProviders, startOAuthLin
 import { useAuth } from "../hooks/useAuth";
 import { COLORS } from "../utils/colors";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { GoogleIcon, DiscordIcon } from "./ProviderIcons";
 import { saveLinkReturnPath } from "../utils/linkReturn";
 
@@ -24,6 +25,7 @@ const PROVIDERS: { id: OAuthProvider; label: string; icon: React.ReactNode }[] =
 
 export default function LinkedAccountsModal({ onClose }: Props) {
   useBodyScrollLock();
+  const backdrop = useBackdropClose(onClose);
   const [accounts, setAccounts] = useState<{ hasPassword: boolean; linked: OAuthProvider[] } | null>(null);
   const [available, setAvailable] = useState<Record<OAuthProvider, boolean>>({ google: false, discord: false });
   const [linking, setLinking] = useState<OAuthProvider | null>(null);
@@ -90,7 +92,7 @@ export default function LinkedAccountsModal({ onClose }: Props) {
   }
 
   return (
-    <div onClick={onClose} style={styles.backdrop}>
+    <div {...backdrop} style={styles.backdrop}>
       <div
         role="dialog"
         aria-modal="true"

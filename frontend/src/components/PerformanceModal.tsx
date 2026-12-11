@@ -9,6 +9,7 @@ import type { LpTimeRange } from "../utils/lp";
 import { COLORS } from "../utils/colors";
 import type { LpSnapshot } from "../types";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 
 type QueueFilter = "RANKED_SOLO_5x5" | "RANKED_FLEX_SR";
 
@@ -24,6 +25,7 @@ type Props = {
 
 export default function PerformanceModal({ puuid, onClose }: Props) {
   useBodyScrollLock();
+  const backdrop = useBackdropClose(onClose);
   const [queue, setQueue] = useState<QueueFilter>("RANKED_SOLO_5x5");
   const [lpData, setLpData] = useState<LpSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,7 +104,7 @@ export default function PerformanceModal({ puuid, onClose }: Props) {
   /* eslint-enable @typescript-eslint/no-explicit-any */
 
   return (
-    <div style={styles.overlay} onClick={onClose}>
+    <div style={styles.overlay} {...backdrop}>
       <div style={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div style={styles.header}>
           <span style={styles.headerTitle}>Ranked Progression</span>

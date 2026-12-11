@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { login, register, getOAuthUrl, fetchOAuthProviders } from "../api";
 import { COLORS } from "../utils/colors";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useBackdropClose } from "../hooks/useBackdropClose";
 import { GoogleIcon, DiscordIcon } from "./ProviderIcons";
 
 type Props = {
@@ -17,9 +18,11 @@ const USERNAME_MAX = 50;
 
 export default function AuthModal({ onSuccess, onClose }: Props) {
   useBodyScrollLock();
+  const backdrop = useBackdropClose(onClose);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [providers, setProviders] = useState<{ google: boolean; discord: boolean }>({ google: false, discord: false });
@@ -64,6 +67,8 @@ export default function AuthModal({ onSuccess, onClose }: Props) {
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      // Wrong password is the usual cause: select it so typing replaces it, no need to drag-select
+      if (mode === "login") { passwordRef.current?.focus(); passwordRef.current?.select(); }
     } finally {
       setLoading(false);
     }
@@ -75,7 +80,7 @@ export default function AuthModal({ onSuccess, onClose }: Props) {
 
   return (
     <div
-      onClick={onClose}
+      {...backdrop}
       style={{
         position: "fixed",
         inset: 0,
@@ -164,6 +169,7 @@ export default function AuthModal({ onSuccess, onClose }: Props) {
           />
           <input
             value={password}
+            ref={passwordRef}
             onChange={(e) => setPassword(e.target.value)}
             placeholder={mode === "register" ? `Password (${PASSWORD_MIN}+ characters)` : "Password"}
             aria-label="Password"

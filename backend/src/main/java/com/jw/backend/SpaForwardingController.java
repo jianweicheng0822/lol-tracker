@@ -1,62 +1,68 @@
 /**
  * @file SpaForwardingController.java
- * @description Controller that forwards non-static paths to index.html for React Router support.
+ * @description Serves the React app's index.html for every app route, with that page's own meta tags.
  * @module backend.controller
  */
 package com.jw.backend;
 
+import com.jw.backend.seo.IndexHtml;
+import com.jw.backend.seo.PageMeta;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.util.UriUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Forward non-static URL paths to index.html so React Router can handle client-side routing.
+ * Answer app routes with index.html so React Router can take over, filling in each page's title,
+ * description, link-preview tags and canonical link (or noindex) from the URL; see {@link PageMeta}.
+ * Paths the app has no page for get its "Page not found" screen with a real 404 status.
  *
- * <p>In production, the React SPA bundle is served from Spring Boot's static resources.
- * Without these forwarding rules, direct navigation or page refresh on a client-side route
- * would result in a 404. The regex pattern {@code [^\\.]*} excludes paths containing a dot,
- * ensuring static assets (JS, CSS, images) are served normally. Paths under /api/ are never
- * forwarded, so an unknown API path gets a JSON 404 instead of the app's HTML.</p>
+ * <p>The patterns skip paths containing a dot, so static assets (JS, CSS, images, robots.txt) are
+ * served normally, and paths under /api/, so an unknown API path gets a JSON 404 instead of HTML.</p>
  */
 @Controller
 public class SpaForwardingController {
 
-    /**
-     * Forward single-segment paths (e.g., /player, /favorites).
-     *
-     * @return forward directive to index.html
-     */
-    @GetMapping(value = "/{path:[^\\.]*}")
-    public String forwardRoot() {
-        return "forward:/index.html";
+    private final IndexHtml indexHtml;
+
+    public SpaForwardingController(IndexHtml indexHtml) {
+        this.indexHtml = indexHtml;
     }
 
-    /**
-     * Forward two-segment paths (e.g., /player/SummonerName).
-     *
-     * @return forward directive to index.html
-     */
-    @GetMapping(value = "/{path1:(?!api$)[^\\.]*}/{path2:[^\\.]*}")
-    public String forwardNested2() {
-        return "forward:/index.html";
+    @GetMapping(value = {
+            "/",
+            "/{path:(?!api$)[^\\.]*}",
+            "/{path1:(?!api$)[^\\.]*}/{path2:[^\\.]*}",
+            "/{p1:(?!api$)[^\\.]*}/{p2:[^\\.]*}/{p3:[^\\.]*}",
+            "/{p1:(?!api$)[^\\.]*}/{p2:[^\\.]*}/{p3:[^\\.]*}/{p4:[^\\.]*}",
+    })
+    public ResponseEntity<String> page(HttpServletRequest request) {
+        PageMeta meta = PageMeta.forSegments(segments(request.getRequestURI()));
+        return ResponseEntity.status(meta.status())
+                // Always revalidate, so a deploy's new asset links reach everyone right away
+                .cacheControl(CacheControl.noCache())
+                .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
+                .body(indexHtml.render(meta));
     }
 
-    /**
-     * Forward three-segment paths (e.g., /player/region/name).
-     *
-     * @return forward directive to index.html
-     */
-    @GetMapping(value = "/{p1:(?!api$)[^\\.]*}/{p2:[^\\.]*}/{p3:[^\\.]*}")
-    public String forwardNested3() {
-        return "forward:/index.html";
-    }
-
-    /**
-     * Forward four-segment paths for deeply nested client routes.
-     *
-     * @return forward directive to index.html
-     */
-    @GetMapping(value = "/{p1:(?!api$)[^\\.]*}/{p2:[^\\.]*}/{p3:[^\\.]*}/{p4:[^\\.]*}")
-    public String forwardNested4() {
-        return "forward:/index.html";
+    /** Decoded, non-empty path segments; an undecodable one stays as sent (and won't match a page). */
+    static List<String> segments(String rawPath) {
+        List<String> out = new ArrayList<>();
+        for (String seg : rawPath.split("/")) {
+            if (seg.isEmpty()) continue;
+            try {
+                out.add(UriUtils.decode(seg, StandardCharsets.UTF_8));
+            } catch (IllegalArgumentException e) {
+                out.add(seg);
+            }
+        }
+        return out;
     }
 }

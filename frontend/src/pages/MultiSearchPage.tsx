@@ -13,7 +13,8 @@ const toRegion = (value: string | null): Region =>
   REGIONS.includes(value as Region) ? (value as Region) : "NA";
 
 export default function MultiSearchPage() {
-  useDocumentTitle("Multi-Search");
+  // Same as the server-side title (PageMeta.java)
+  useDocumentTitle("LoL Multi-Search");
   // The searched names live in the URL (?q=Name#Tag,...&region=NA), so going back from a player
   // page, refreshing, or sharing the link brings the same search back
   const [searchParams, setSearchParams] = useSearchParams();

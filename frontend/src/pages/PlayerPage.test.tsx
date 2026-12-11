@@ -365,6 +365,6 @@ describe("PlayerPage header search", () => {
     expect(screen.getByTestId("header-search")).toHaveTextContent(/^#$/);
     await waitFor(() => expect(screen.getByTestId("header-search")).toHaveTextContent("Faker#KR1"));
     // The title is set in an effect, which can run just after the header re-renders
-    await waitFor(() => expect(document.title).toBe("Faker#KR1 · LoL Tracker"));
+    await waitFor(() => expect(document.title).toBe("Faker#KR1: LoL Stats & Match History · LoL Tracker"));
   });
 });

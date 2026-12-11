@@ -72,7 +72,8 @@ function paramsFromView(view: LeaderboardView): Record<string, string> {
 type LoadedPage = { key: string; entries: LeaderboardEntry[]; totalEntries: number; error?: string };
 
 export default function LeaderboardPage() {
-  useDocumentTitle("Leaderboard");
+  // Same as the server-side title (PageMeta.java)
+  useDocumentTitle("League of Legends Leaderboard");
   const navigate = useNavigate();
   const ddragonVersion = useDdragonVersion();
   const profileIconUrl = (id: number) => `${ddragonBase(ddragonVersion)}/profileicon/${id}.png`;

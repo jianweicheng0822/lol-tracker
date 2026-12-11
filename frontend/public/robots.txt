@@ -1,0 +1,5 @@
+# Cloudflare adds its own rules (AI crawlers) above this. Everything else may crawl the site.
+User-agent: *
+Allow: /
+
+Sitemap: https://loltracker.lol/sitemap.xml

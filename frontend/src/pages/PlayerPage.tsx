@@ -125,8 +125,10 @@ export default function PlayerPage() {
   // Bumped on refresh so tabs with their own data (Champions) refetch while keeping their filters
   const [refreshToken, setRefreshToken] = useState(0);
 
-  // Riot ID in the tab: from the loaded account, or from the URL while it loads
-  useDocumentTitle(account ? `${account.gameName}#${account.tagLine}` : gameName && tag ? `${gameName}#${tag}` : null);
+  // Riot ID in the tab: from the loaded account, or from the URL while it loads.
+  // Same wording as the server-side title (PageMeta.java), which search results show.
+  const titleId = account ? `${account.gameName}#${account.tagLine}` : gameName && tag ? `${gameName}#${tag}` : null;
+  useDocumentTitle(titleId && `${titleId}: LoL Stats & Match History`);
 
   /** Fetches this page's player, or null when the URL doesn't name one. */
   const fetchCurrent = useCallback((recordSearch: boolean) => {

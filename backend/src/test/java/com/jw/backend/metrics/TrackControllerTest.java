@@ -39,6 +39,16 @@ class TrackControllerTest {
     }
 
     @Test
+    void engaged_recordsOnlyTheInteraction() throws Exception {
+        mockMvc.perform(post("/api/nav").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"page\": \"player\", \"engaged\": true, \"referrer\": \"reddit.com\"}"))
+            .andExpect(status().isNoContent());
+
+        verify(usageEvents).record(eq("engaged"), eq("player"), any());
+        verifyNoMoreInteractions(usageEvents);
+    }
+
+    @Test
     void invalidPage_recordsNothingButStillAnswers204() throws Exception {
         mockMvc.perform(post("/api/nav").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"page\": \"<script>\"}"))

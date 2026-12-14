@@ -21,8 +21,12 @@ public record MetricsReport(
         List<Count> referrers,
         List<Recent> recent) {
 
+    /**
+     * @param unverifiedVisitors ids that loaded pages in the range but never interacted (likely
+     *                           automated); left out of every other number
+     */
     public record Totals(long visitors, long newVisitors, long returningVisitors,
-                         long pageViews, long actions, long signups) {
+                         long pageViews, long actions, long signups, long unverifiedVisitors) {
     }
 
     public record Day(LocalDate date, long visitors, long newVisitors, long pageViews, long actions) {

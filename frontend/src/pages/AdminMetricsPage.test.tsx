@@ -17,7 +17,7 @@ const report: MetricsReport = {
   zone: "America/Denver",
   from: "2026-11-02",
   to: "2026-11-08",
-  totals: { visitors: 12, newVisitors: 7, returningVisitors: 5, pageViews: 48, actions: 30, signups: 2 },
+  totals: { visitors: 12, newVisitors: 7, returningVisitors: 5, pageViews: 48, actions: 30, signups: 2, unverifiedVisitors: 3021 },
   daily: [
     { date: "2026-11-07", visitors: 4, newVisitors: 2, pageViews: 10, actions: 6 },
     { date: "2026-11-08", visitors: 8, newVisitors: 5, pageViews: 38, actions: 24 },
@@ -50,6 +50,7 @@ describe("AdminMetricsPage", () => {
     expect(screen.getByText("AI analysis")).toBeInTheDocument();
     expect(screen.getByText("reddit.com")).toBeInTheDocument();
     expect(screen.getByText("alice")).toBeInTheDocument();
+    expect(screen.getByText("+3,021 never interacted, left out")).toBeInTheDocument();
   });
 
   it("reloads when the range changes", async () => {

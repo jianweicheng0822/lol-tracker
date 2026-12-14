@@ -28,6 +28,11 @@ import java.util.Map;
  * frontend already counts, and a new id every day, so counting it would add a visitor per login):
  * it counts as an action. Any other {@code ip-} event is a script calling the API with a browser
  * user agent, and is left out entirely.</p>
+ *
+ * <p>A frontend id counts only once that browser has sent an {@code engaged} event (a real scroll,
+ * click, touch, key or mouse move). Scrapers that load pages in a headless browser send page views
+ * and feature calls but never that, so all their events are left out; how many such ids there were
+ * is reported as {@code unverifiedVisitors}.</p>
  */
 @Service
 public class MetricsService {
@@ -36,7 +41,10 @@ public class MetricsService {
     static final int RECENT_LIMIT = 50;
 
     /** Not feature use: page views and where visitors came from are reported separately. */
-    private static final String NOT_ACTION = "('page_view', 'referral')";
+    private static final String NOT_ACTION = "('page_view', 'referral', 'engaged')";
+
+    /** Visitor ids whose browser reported a real interaction at least once. */
+    static final String HUMANS = "SELECT visitor_id FROM usage_events WHERE event = 'engaged'";
 
     /**
      * The events in the range, minus the admins'. {@code day} is the local date in the metrics
@@ -48,14 +56,17 @@ public class MetricsService {
             WITH admin_visitors AS (
                 SELECT DISTINCT visitor_id FROM usage_events WHERE username IN (:admins)
             ),
+            humans AS (%s),
             ev AS (
                 SELECT e.event, e.visitor_id, e.username, e.detail, e.created_at,
                        (e.created_at AT TIME ZONE :zone)::date AS day,
-                       e.visitor_id NOT LIKE 'ip-%' AS known
+                       e.visitor_id NOT LIKE 'ip-%%' AS known
                 FROM usage_events e
                 WHERE e.created_at >= :start AND e.created_at < :end
                   AND e.visitor_id NOT IN (SELECT visitor_id FROM admin_visitors)
-                  AND (e.visitor_id NOT LIKE 'ip-%' OR e.event = 'login_oauth')
+                  AND (e.visitor_id IN (SELECT visitor_id FROM humans)
+                       OR (e.visitor_id LIKE 'ip-%%' AND e.event = 'login_oauth'))
+                  AND e.event <> 'engaged'
             ),
             firsts AS (
                 SELECT visitor_id, MIN(created_at) AS first_at FROM usage_events
@@ -67,7 +78,7 @@ public class MetricsService {
                 WHERE created_at < :end AND visitor_id IN (SELECT visitor_id FROM ev WHERE known)
                 GROUP BY visitor_id
             )
-            """;
+            """.formatted(HUMANS);
 
     private final NamedParameterJdbcTemplate jdbc;
     private final List<String> admins;
@@ -102,20 +113,20 @@ public class MetricsService {
     }
 
     /**
-     * Unique visitors since launch, counted the same way as the report: ids the frontend sent,
-     * minus every browser an admin ever used. Includes visitors whose events were purged
-     * (archived_visitors), so the number never goes down.
+     * Unique visitors since launch, counted the same way as the report: ids whose browser reported
+     * a real interaction, minus every browser an admin ever used. Includes visitors whose events
+     * were purged (archived_visitors), so the number never goes down.
      */
     public long uniqueVisitors() {
         Long n = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM (
-                    SELECT visitor_id FROM usage_events WHERE visitor_id NOT LIKE 'ip-%'
+                    %s
                     UNION
                     SELECT visitor_id FROM archived_visitors a
                     WHERE NOT EXISTS (SELECT 1 FROM unnest(a.usernames) u WHERE u IN (:admins))
                 ) v
                 WHERE visitor_id NOT IN (SELECT visitor_id FROM usage_events WHERE username IN (:admins))
-                """, new MapSqlParameterSource("admins", admins), Long.class);
+                """.formatted(HUMANS), new MapSqlParameterSource("admins", admins), Long.class);
         return n == null ? 0 : n;
     }
 
@@ -140,10 +151,16 @@ public class MetricsService {
                        (SELECT COUNT(*) FROM days_seen WHERE n >= 2) AS returning_visitors,
                        (SELECT COUNT(*) FROM ev WHERE event = 'page_view') AS page_views,
                        (SELECT COUNT(*) FROM ev WHERE event NOT IN %s) AS actions,
-                       (SELECT COUNT(*) FROM ev WHERE event = 'signup') AS signups
+                       (SELECT COUNT(*) FROM ev WHERE event = 'signup') AS signups,
+                       (SELECT COUNT(DISTINCT u.visitor_id) FROM usage_events u
+                        WHERE u.created_at >= :start AND u.created_at < :end
+                          AND u.visitor_id NOT LIKE 'ip-%%'
+                          AND u.visitor_id NOT IN (SELECT visitor_id FROM humans)
+                          AND u.visitor_id NOT IN (SELECT visitor_id FROM admin_visitors)) AS unverified
                 """.formatted(NOT_ACTION), params, (rs, i) -> new MetricsReport.Totals(
                 rs.getLong("visitors"), rs.getLong("new_visitors"), rs.getLong("returning_visitors"),
-                rs.getLong("page_views"), rs.getLong("actions"), rs.getLong("signups")));
+                rs.getLong("page_views"), rs.getLong("actions"), rs.getLong("signups"),
+                rs.getLong("unverified")));
 
         Map<LocalDate, MetricsReport.Day> byDay = new HashMap<>();
         jdbc.query(BASE + """
@@ -190,6 +207,50 @@ public class MetricsService {
                 shortVisitor(rs.getString("visitor_id")), rs.getString("username")));
 
         return new MetricsReport(zone.getId(), from, to, totals, daily, features, pages, referrers, recent);
+    }
+
+    /**
+     * Visitor ids seen for the first time in [{@code from}, {@code to}), interacted or not (minus
+     * admins), with how many of them interacted and what they looked at. For the spike alert.
+     */
+    public Newcomers newcomers(java.time.Instant from, java.time.Instant to) {
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("admins", admins)
+                .addValue("from", OffsetDateTime.ofInstant(from, ZoneOffset.UTC))
+                .addValue("to", OffsetDateTime.ofInstant(to, ZoneOffset.UTC));
+        String base = """
+                WITH seen AS (
+                    SELECT DISTINCT visitor_id FROM usage_events
+                    WHERE created_at >= :from AND created_at < :to AND visitor_id NOT LIKE 'ip-%%'
+                ),
+                nc AS (
+                    SELECT s.visitor_id FROM seen s
+                    WHERE NOT EXISTS (SELECT 1 FROM usage_events o
+                                      WHERE o.visitor_id = s.visitor_id AND o.created_at < :from)
+                      AND s.visitor_id NOT IN (SELECT visitor_id FROM usage_events WHERE username IN (:admins))
+                ),
+                humans AS (%s)
+                """.formatted(HUMANS);
+        long[] totals = jdbc.queryForObject(base + """
+                SELECT COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE visitor_id IN (SELECT visitor_id FROM humans)) AS engaged
+                FROM nc
+                """, params, (rs, i) -> new long[]{rs.getLong("total"), rs.getLong("engaged")});
+        String top = """
+                SELECT detail AS name, COUNT(*) AS n, COUNT(DISTINCT visitor_id) AS visitors
+                FROM usage_events
+                WHERE created_at >= :from AND created_at < :to AND event = '%s' AND detail IS NOT NULL
+                  AND visitor_id IN (SELECT visitor_id FROM nc)
+                GROUP BY detail ORDER BY visitors DESC, n DESC, name LIMIT 5
+                """;
+        return new Newcomers(totals[0], totals[1],
+                counts(base + top.formatted("page_view"), params),
+                counts(base + top.formatted("referral"), params));
+    }
+
+    /** See {@link #newcomers}. */
+    public record Newcomers(long total, long engaged, List<MetricsReport.Count> pages,
+                            List<MetricsReport.Count> referrers) {
     }
 
     private List<MetricsReport.Count> counts(String sql, MapSqlParameterSource params) {

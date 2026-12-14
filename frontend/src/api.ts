@@ -18,6 +18,12 @@ export const TOKEN_KEY = "lol_tracker_jwt";
 /** Fired on window whenever the stored token changes (login, logout, OAuth), so UI can update. */
 export const AUTH_CHANGE_EVENT = "lol-tracker:auth-change";
 
+/**
+ * Fired on window when a response used older Riot data because Riot couldn't be asked right now.
+ * `detail` is the epoch ms when that data was fetched (from the X-Data-Stale-Since header).
+ */
+export const STALE_DATA_EVENT = "lol-tracker:stale-data";
+
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 function fetchWithTimeout(url: string, opts?: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
@@ -28,6 +34,8 @@ function fetchWithTimeout(url: string, opts?: RequestInit, timeoutMs = DEFAULT_T
       // The server rejected the token we sent (expired or invalid): stop showing the user as logged in
       const sentToken = new Headers(opts?.headers).has("Authorization");
       if (res.status === 401 && sentToken && getAuthToken()) setAuthToken(null);
+      const staleSince = Number(res.headers?.get("X-Data-Stale-Since"));
+      if (staleSince > 0) window.dispatchEvent(new CustomEvent(STALE_DATA_EVENT, { detail: staleSince }));
       return res;
     })
     .finally(() => clearTimeout(timer));
@@ -746,11 +754,23 @@ export async function fetchAdminFeedback(): Promise<FeedbackEntry[]> {
 
 /** Report a page view for the usage metrics. Fire-and-forget: failures are ignored. */
 export function trackPageView(page: string, referrer: string | null): void {
+  sendNav({ page, referrer });
+}
+
+/**
+ * Report that the visitor really interacted (scrolled, clicked, typed...). Only visitors who did
+ * count in the usage metrics: scrapers loading pages in a headless browser never do.
+ */
+export function trackEngaged(page: string): void {
+  sendNav({ page, engaged: true });
+}
+
+function sendNav(body: { page: string; referrer?: string | null; engaged?: boolean }): void {
   try {
     fetch(`${BASE}/api/nav`, fetchOpts({
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page, referrer }),
+      body: JSON.stringify(body),
       keepalive: true,
     })).catch(() => {});
   } catch {
@@ -771,6 +791,8 @@ export type MetricsReport = {
     pageViews: number;
     actions: number;
     signups: number;
+    /** Ids that loaded pages but never interacted (likely automated); left out of everything else. */
+    unverifiedVisitors: number;
   };
   daily: { date: string; visitors: number; newVisitors: number; pageViews: number; actions: number }[];
   features: MetricsCount[];

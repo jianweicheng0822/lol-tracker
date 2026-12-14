@@ -18,6 +18,7 @@ import AdminFeedbackPage from "./pages/AdminFeedbackPage";
 import AdminMetricsPage from "./pages/AdminMetricsPage";
 import { usePageTracking } from "./hooks/usePageTracking";
 import FeedbackButton from "./components/FeedbackButton";
+import StaleDataNotice from "./components/StaleDataNotice";
 import SiteFooter from "./components/SiteFooter";
 import { TermsPage, PrivacyPage } from "./pages/LegalPage";
 
@@ -68,6 +69,7 @@ export default function App() {
       <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <SiteFooter />
+      <StaleDataNotice />
       <FeedbackButton />
     </main>
   );

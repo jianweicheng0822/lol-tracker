@@ -28,9 +28,13 @@ import org.springframework.web.util.DefaultUriBuilderFactory;
  * <ul>
  *   <li>Account lookups — 24h (PUUIDs don't change)</li>
  *   <li>Match IDs list — 30s (new games appear frequently)</li>
- *   <li>Match details — 10min (immutable once the game ends)</li>
+ *   <li>Match details — 24h (immutable once the game ends)</li>
  *   <li>Summoner/Ranked — 30min (changes infrequently)</li>
  * </ul>
+ *
+ * <p>When a fresh entry has expired and Riot can't be called (budget used up, 429/5xx), most
+ * lookups fall back to the last response we got (kept 24h) instead of failing, and the response
+ * says how old it is (see {@link StaleData}).</p>
  *
  * <p>Using Redis (vs. in-process caching) means the cache survives container restarts
  * and is shared across horizontal replicas — important for production on EC2.</p>
@@ -78,18 +82,11 @@ public class RiotApiService {
         String baseUrl = "https://" + region.routing() + ".api.riotgames.com";
         String cacheKey = "account-puuid:" + region.routing() + ":" + puuid;
 
-        String cached = getCached(cacheKey);
-        if (cached != null) return cached;
-
-        riotRateLimiter.acquire();
-        String result = getClient(baseUrl).get()
+        return cachedRiotCall(cacheKey, ttlMs, () -> getClient(baseUrl).get()
                 .uri("/riot/account/v1/accounts/by-puuid/{puuid}", puuid)
                 .header("X-Riot-Token", apiKey)
                 .retrieve()
-                .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        return result;
+                .body(String.class), null);
     }
 
     /** Cache-only account lookup by PUUID — never calls Riot. Returns null on a cache miss. */
@@ -132,19 +129,11 @@ public class RiotApiService {
         String baseUrl = "https://" + region.routing() + ".api.riotgames.com";
         String cacheKey = "account:" + region.routing() + ":" + gameName.toLowerCase() + "#" + tagLine.toLowerCase();
 
-        String cached = getCached(cacheKey);
-        if (cached != null) return cached;
-
-        riotRateLimiter.acquire();
-        String result = getClient(baseUrl).get()
+        return cachedRiotCall(cacheKey, ttlMs, () -> getClient(baseUrl).get()
                 .uri("/riot/account/v1/accounts/by-riot-id/{gameName}/{tagLine}", gameName, tagLine)
                 .header("X-Riot-Token", apiKey)
                 .retrieve()
-                .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        refreshAccountByPuuidCache(result, region);
-        return result;
+                .body(String.class), result -> refreshAccountByPuuidCache(result, region));
     }
 
     /** Match-v5 IDs. 30s TTL — new games can appear any time. */
@@ -168,11 +157,7 @@ public class RiotApiService {
         String cacheKey = "matchIds:" + region.routing() + ":" + puuid + ":start=" + start + ":count=" + count
                 + (queue != null ? ":queue=" + queue : "");
 
-        String cached = getCached(cacheKey);
-        if (cached != null) return cached;
-
-        riotRateLimiter.acquire();
-        String result = queue == null
+        return cachedRiotCall(cacheKey, ttlMs, () -> queue == null
                 ? getClient(baseUrl).get()
                         .uri("/lol/match/v5/matches/by-puuid/{puuid}/ids?start={start}&count={count}", puuid, start, count)
                         .header("X-Riot-Token", apiKey)
@@ -183,10 +168,7 @@ public class RiotApiService {
                                 puuid, start, count, queue)
                         .header("X-Riot-Token", apiKey)
                         .retrieve()
-                        .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        return result;
+                        .body(String.class), null);
     }
 
     /** Champion-Mastery-v4 top champions. 1h TTL — mastery points change slowly. */
@@ -196,23 +178,20 @@ public class RiotApiService {
         String baseUrl = "https://" + region.platform() + ".api.riotgames.com";
         String cacheKey = "mastery-top:" + region.platform() + ":" + puuid + ":count=" + count;
 
-        String cached = getCached(cacheKey);
-        if (cached != null) return cached;
-
-        riotRateLimiter.acquire();
-        String result = getClient(baseUrl).get()
+        return cachedRiotCall(cacheKey, ttlMs, () -> getClient(baseUrl).get()
                 .uri("/lol/champion-mastery/v4/champion-masteries/by-puuid/{puuid}/top?count={count}", puuid, count)
                 .header("X-Riot-Token", apiKey)
                 .retrieve()
-                .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        return result;
+                .body(String.class), null);
     }
 
-    /** Match-v5 detail. 10min TTL — match data is immutable once the game ends. */
+    /**
+     * Match-v5 detail. 24h TTL — match data never changes once the game ends, and re-fetching the
+     * 10-20 details of a profile was the biggest drain on the Riot budget. No fallback copy is
+     * needed (the cached one is never out of date); Redis' LRU limit bounds the memory.
+     */
     public String getMatchDetail(String matchId, RiotRegion region) {
-        long ttlMs = 10L * 60 * 1000;
+        long ttlMs = MATCH_DETAIL_TTL_MS;
 
         String baseUrl = "https://" + region.routing() + ".api.riotgames.com";
         String cacheKey = "matchDetail:" + region.routing() + ":" + matchId;
@@ -231,13 +210,87 @@ public class RiotApiService {
         return result;
     }
 
+    static final long MATCH_DETAIL_TTL_MS = 24L * 60 * 60 * 1000;
+
+    // --- Fallback copies ---
+    // Every fresh response is also stored under "stale:<key>" for STALE_TTL_MS, prefixed with the
+    // time it was fetched. When the fresh entry has expired and Riot can't be asked (our budget is
+    // used up, Riot answers 429/5xx or doesn't answer), the request gets that older copy instead of
+    // an error, and StaleData tells the page how old it is. Redis runs with maxmemory + allkeys-lru,
+    // so these copies can't grow without bound.
+
+    static final String STALE_PREFIX = "stale:";
+    static final long STALE_TTL_MS = 24L * 60 * 60 * 1000;
+    /** How long to wait for budget when a fallback copy exists (no copy: the usual 10 seconds). */
+    static final long STALE_WAIT_MS = 2_000;
+
+    /**
+     * Cache-aside Riot call with a fallback copy.
+     *
+     * @param onFresh runs with the response only when it came fresh from Riot (for side caches)
+     */
+    private String cachedRiotCall(String cacheKey, long ttlMs, java.util.function.Supplier<String> riotCall,
+                                  java.util.function.Consumer<String> onFresh) {
+        String cached = getCached(cacheKey);
+        if (cached != null) return cached;
+
+        String fallback = getCached(STALE_PREFIX + cacheKey);
+        if (fallback == null || parseStale(fallback) == null) {
+            riotRateLimiter.acquire();
+            return storeFresh(cacheKey, ttlMs, riotCall.get(), onFresh);
+        }
+
+        if (!riotRateLimiter.tryAcquire(0, STALE_WAIT_MS)) {
+            log.info("Riot budget used up, serving fallback copy of [{}]", LogSanitizer.clean(cacheKey));
+            return serveStale(fallback);
+        }
+        try {
+            return storeFresh(cacheKey, ttlMs, riotCall.get(), onFresh);
+        } catch (org.springframework.web.client.HttpClientErrorException.TooManyRequests
+                 | org.springframework.web.client.HttpServerErrorException
+                 | org.springframework.web.client.ResourceAccessException e) {
+            log.warn("Riot call failed ({}), serving fallback copy of [{}]", e.getMessage(), LogSanitizer.clean(cacheKey));
+            return serveStale(fallback);
+        }
+    }
+
+    private String storeFresh(String cacheKey, long ttlMs, String result, java.util.function.Consumer<String> onFresh) {
+        putCached(cacheKey, result, ttlMs);
+        if (result != null) {
+            putCached(STALE_PREFIX + cacheKey, System.currentTimeMillis() + "|" + result, STALE_TTL_MS);
+        }
+        if (onFresh != null) onFresh.accept(result);
+        return result;
+    }
+
+    private static String serveStale(String fallback) {
+        Stale stale = parseStale(fallback);
+        StaleData.record(stale.fetchedAtMs());
+        return stale.body();
+    }
+
+    record Stale(long fetchedAtMs, String body) {}
+
+    /** "fetchedAtMs|body", or null if the stored value isn't in that shape. */
+    static Stale parseStale(String value) {
+        int bar = value.indexOf('|');
+        if (bar <= 0) return null;
+        try {
+            return new Stale(Long.parseLong(value.substring(0, bar)), value.substring(bar + 1));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     // --- Redis cache-aside helpers ---
     // On Redis failure, we log and degrade to a cache miss (hit Riot directly).
     // This keeps the app functional even if Redis goes down temporarily.
 
+    // Large values are gzipped (see CacheCompression); a value that won't decompress is a miss.
+
     private String getCached(String key) {
         try {
-            return redisTemplate.opsForValue().get(key);
+            return CacheCompression.decompress(redisTemplate.opsForValue().get(key));
         } catch (Exception e) {
             log.warn("Redis GET failed for key [{}], treating as cache miss", LogSanitizer.clean(key), e);
             return null;
@@ -246,7 +299,7 @@ public class RiotApiService {
 
     private void putCached(String key, String value, long ttlMs) {
         try {
-            redisTemplate.opsForValue().set(key, value, Duration.ofMillis(ttlMs));
+            redisTemplate.opsForValue().set(key, CacheCompression.compress(value), Duration.ofMillis(ttlMs));
         } catch (Exception e) {
             log.warn("Redis SET failed for key [{}], response will not be cached", LogSanitizer.clean(key), e);
         }
@@ -259,19 +312,11 @@ public class RiotApiService {
         String baseUrl = "https://" + region.platform() + ".api.riotgames.com";
         String cacheKey = "summoner:" + region.platform() + ":" + puuid;
 
-        String cached = getCached(cacheKey);
-        if (cached != null) return cached;
-
-        riotRateLimiter.acquire();
-        String result = getClient(baseUrl).get()
+        return cachedRiotCall(cacheKey, ttlMs, () -> getClient(baseUrl).get()
                 .uri("/lol/summoner/v4/summoners/by-puuid/{puuid}", puuid)
                 .header("X-Riot-Token", apiKey)
                 .retrieve()
-                .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        refreshProfileIconCache(puuid, result, region);
-        return result;
+                .body(String.class), result -> refreshProfileIconCache(puuid, result, region));
     }
 
     // Leaderboard caches. Icons change more often than Riot IDs, so they expire sooner. Each entry gets
@@ -389,18 +434,11 @@ public class RiotApiService {
         String baseUrl = "https://" + region.platform() + ".api.riotgames.com";
         String cacheKey = "ranked:" + region.platform() + ":" + puuid;
 
-        String cached = getCached(cacheKey);
-        if (cached != null) return cached;
-
-        riotRateLimiter.acquire();
-        String result = getClient(baseUrl).get()
+        return cachedRiotCall(cacheKey, ttlMs, () -> getClient(baseUrl).get()
                 .uri("/lol/league/v4/entries/by-puuid/{puuid}", puuid)
                 .header("X-Riot-Token", apiKey)
                 .retrieve()
-                .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        return result;
+                .body(String.class), null);
     }
 
     /**
@@ -417,18 +455,11 @@ public class RiotApiService {
         String baseUrl = "https://" + region.platform() + ".api.riotgames.com";
         String cacheKey = "league:" + region.platform() + ":" + tier + ":" + queue;
 
-        String cached = getCached(cacheKey);
-        if (cached != null) return cached;
-
-        riotRateLimiter.acquire();
-        String result = getClient(baseUrl).get()
+        return cachedRiotCall(cacheKey, ttlMs, () -> getClient(baseUrl).get()
                 .uri("/lol/league/v4/{tier}leagues/by-queue/{queue}", tier, queue)
                 .header("X-Riot-Token", apiKey)
                 .retrieve()
-                .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        return result;
+                .body(String.class), null);
     }
 
     /** Cached in place of a game when the player isn't in one, so that answer is cached too. */

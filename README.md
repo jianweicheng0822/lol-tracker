@@ -19,12 +19,12 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 ## Engineering highlights
 
 - **Zero-downtime deploys on a single 1 GB server.** Each release starts next to the running one (blue/green) and nginx switches over only once it's healthy; if it never gets healthy, the old version keeps serving. Measured during a deploy: 0 failed requests out of 1,046. → [Deployment](#deployment)
-- **1,000+ automated tests gate every deploy.** 563 frontend unit tests, 476 backend unit and 28 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
+- **1,000+ automated tests gate every deploy.** 574 frontend unit tests, 507 backend unit and 30 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
 - **Security-reviewed.** OAuth sign-in hardened against login CSRF, per-visitor rate limits behind Cloudflare, Stripe webhook signature checks, and CodeQL scanning with 0 open alerts. → [Security](#security)
 - **Accessible.** Checked with axe-core (0 violations on every page); every control works from the keyboard, and the layout holds down to a 320px-wide phone.
-- **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget.
+- **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget. When the budget runs out or Riot fails, pages show the last copy they got (kept 24 hours) and say how old it is, instead of an error; large responses are gzipped so the 64 MB Redis holds more of them.
 - **Its own data pipeline.** A scheduled job records matches and LP for tracked players, building the LP history Riot doesn't provide: 140K+ matches and 35K+ LP snapshots for 1,200+ players so far.
-- **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. Bot traffic that had nearly doubled reported usage (a script polling the API with a browser user agent) was found and removed, along with requests pages make on their own. → [Real usage](#real-usage)
+- **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. Bot traffic that had nearly doubled reported usage (a script polling the API with a browser user agent) was found and removed, along with requests pages make on their own. A visitor now counts only after a real interaction (scroll, click, tap, key), which leaves out scrapers that drive a real browser; an alert email goes out within 15 minutes of an unusual spike and says whether it looks like people or a scraper. → [Real usage](#real-usage)
 - **Streaming AI coaching behind a PRO tier.** Match analysis streams from OpenAI over Server-Sent Events. PRO is granted only by signature-verified Stripe webhooks (Stripe runs in test mode, so no real charges).
 
 ## Real usage
@@ -33,6 +33,7 @@ The badge at the top is the live count from the site's own analytics. Since laun
 
 - **1,100+ unique visitors in 4 weeks** (reached Dec 5), about 40 a day, over half from organic search (Bing, DuckDuckGo, Brave, Yahoo)
 - **Bot traffic removed:** a script polling the API with a browser user agent had nearly doubled reported usage; it's now filtered out, past data included
+- **A scraper caught and removed:** on Dec 11 a scraper opened ~3,000 player pages in 45 minutes, each from a different home-internet IP (residential proxies) in a real browser, so it looked like 3,000 new visitors. Cloudflare's logs gave it away: every request used one of two exact browser versions, with no phones and no HTTP/3, unlike real traffic. It's now challenged at Cloudflare and left out of the numbers, past data included
 - **38% opened a player profile** and 10% went on to open a full match
 - **5% came back** on another day
 
@@ -87,7 +88,7 @@ What that says: people find the site through search, look up one player and leav
 
 **Accounts** — Username/password or Google/Discord sign-in. Signed-in users can change their username and link Google or Discord to an existing account to sign in with it. Without an account, everything except AI coaching and favorites is available
 
-**Usage Analytics** — Admins see visitors (new and returning), feature use, pages, referrers and recent activity at `/admin/usage`, plus a daily summary email. Events are written in the background, capped per day and kept for 180 days (the visitors in purged events are archived, so the all-time count on the README badge never shrinks). Only what a visitor chose to do counts as feature use: loads the page makes by itself (the home page's leaderboard preview, the live-game check when a player page opens) are marked and skipped, and API calls without the site's visitor id (scripts posing as a browser) are left out
+**Usage Analytics** — Admins see visitors (new and returning), feature use, pages, referrers and recent activity at `/admin/usage`, plus a daily summary email. Events are written in the background, capped per day and kept for 180 days (the visitors in purged events are archived, so the all-time count on the README badge never shrinks). Only what a visitor chose to do counts as feature use: loads the page makes by itself (the home page's leaderboard preview, the live-game check when a player page opens) are marked and skipped, and API calls without the site's visitor id (scripts posing as a browser) are left out. A visitor counts only once the browser reports a real interaction (pointer, key, wheel or touch; events a script dispatches are ignored); the ones that never interact are shown separately as left out. Every 15 minutes the server compares the last hour's new visitors with the week before, and on a spike emails how many interacted, so a scraper and a real rush look different
 
 **Legal pages** — Terms of Service (`/terms`) and Privacy Policy (`/privacy`), linked from a footer on every page along with Riot's required notice
 
@@ -129,9 +130,9 @@ The React app is built into the Spring Boot image and served by it, so one conta
 
 | Suite | Count | Tool | What it covers |
 |-------|------:|------|----------------|
-| Frontend unit | 563 | Vitest, React Testing Library | Components, pages, hooks, utilities, API client |
-| Backend unit | 476 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
-| Backend integration | 28 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
+| Frontend unit | 574 | Vitest, React Testing Library | Components, pages, hooks, utilities, API client |
+| Backend unit | 507 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
+| Backend integration | 30 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
 | End-to-end | 20 | Playwright | 10 user journeys, each on desktop and phone |
 | Smoke | 3 | Playwright | The live site, right after each deploy |
 
@@ -157,11 +158,11 @@ The tests were checked to fail when the feature they cover is broken.
 
 | Area | Count | Examples |
 |------|------:|----------|
-| Components | 262 | MatchList, ScoreboardTable, FavoritesList, PerformanceModal, ProfileHeader, OverviewTab, ChampionsTab |
+| Components | 267 | MatchList, ScoreboardTable, FavoritesList, PerformanceModal, ProfileHeader, OverviewTab, ChampionsTab |
 | Utilities | 106 | `playerInsights`, `trends`, LP conversion and chart axes, URL helpers |
 | Pages and routing | 115 | HomePage, PlayerPage, MatchDetailPage, LeaderboardPage, MultiSearchPage, AdminFeedbackPage, LegalPage |
 | API client | 55 | Token handling, login/register, error parsing |
-| Hooks | 25 | `useAuth`, `useBodyScrollLock`, `useIsMobile`, `useTabNavigation`, `useDocumentTitle` |
+| Hooks | 29 | `usePageTracking`, `useAuth`, `useBodyScrollLock`, `useIsMobile`, `useTabNavigation`, `useDocumentTitle` |
 
 </details>
 
@@ -197,7 +198,8 @@ The backend was reviewed by hand, and CodeQL scans the Java, TypeScript and work
 | Finding the admin inbox | Admins are listed in `ADMIN_USERNAMES`; the admin API and page answer 404 to everyone else, logged in or not, and the menu link only appears for admins |
 | Leaking the maintainer's email | The notification address and SMTP login live only in server environment variables; the browser never sees them. The email is sent on a background thread, so a slow or failing mail server can't slow down or break a submission |
 | Password guessing | The backend allows 5 login or registration attempts per minute per IP |
-| Scripts draining the Riot API quota | nginx allows each visitor 10 API requests per second (bursts of 50) |
+| Scripts draining the Riot API quota | nginx allows each visitor 10 API requests per second (bursts of 50). A scraper spread over thousands of IPs gets past that, so pages also fall back to their last cached copy when the quota runs out, and an alert email goes out on unusual spikes |
+| Scrapers driving a real browser through residential proxies | A Cloudflare custom rule challenges the fingerprint of the one seen on Dec 11; usage analytics count a visitor only after a real (trusted) interaction, so such scrapers don't inflate the numbers |
 | Spoofed visitor IPs | The real IP is read from Cloudflare's `CF-Connecting-IP`, and only trusted on requests from Cloudflare's own address ranges |
 | Bypassing Cloudflare by hitting the server's IP | The EC2 security group accepts web traffic only from Cloudflare's address ranges; SSH accepts only the owner's IP, plus the deploy job's runner for the few minutes of a deploy (added and removed through a narrow IAM role over GitHub OIDC, no stored AWS keys); no other ports are open |
 | Surprise cloud bills | An AWS budget emails at 85% and 100% of $50/month (and when the forecast passes $50), and Cost Anomaly Detection emails when any service costs $3 or more above normal; the OpenAI account is prepaid with auto-reload off |
@@ -270,7 +272,7 @@ docker run -p 8080:8080 \
 | Spring Security + JWT | Stateless authentication (jjwt) |
 | Spring Data JPA | Database access (repositories) |
 | PostgreSQL | Relational database |
-| Redis 7 | Cache for Riot API responses (cache-aside, per-endpoint TTLs) |
+| Redis 7 | Cache for Riot API responses (cache-aside, per-endpoint TTLs, 24-hour fallback copies, gzip, 64 MB with LRU eviction) |
 | Flyway | Database schema migrations |
 | Spring WebClient | Reactive HTTP client for OpenAI streaming |
 | Stripe Java SDK | Payments and subscription management |
@@ -467,6 +469,7 @@ PostgreSQL with Flyway-managed migrations. The schema is validated at startup (`
 | `V10__add_usage_events.sql` | Adds `usage_events` table for page views and feature use |
 | `V11__add_released_usernames.sql` | Holds a username given up by a rename for 24 hours, so nobody else can take it while old tokens still carry it |
 | `V12__add_archived_visitors.sql` | Keeps the visitors whose events were purged after 180 days, so the all-time visitor count never shrinks |
+| `V13__add_engaged_events.sql` | Visitors count only after a real interaction: marks past visitors as interacted, except the Dec 11 scraper |
 
 </details>
 

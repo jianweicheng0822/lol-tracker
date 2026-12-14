@@ -98,6 +98,10 @@ public class MetricsDigest {
         sb.append("7-day avg:  ").append(String.format(Locale.US, "%.1f", weekAvg)).append(" visitors/day\n");
         sb.append("Page views: ").append(t.pageViews()).append('\n');
         sb.append("Signups:    ").append(t.signups()).append('\n');
+        if (t.unverifiedVisitors() > 0) {
+            sb.append("Left out:   ").append(plural(t.unverifiedVisitors(), "visitor"))
+                    .append(" who never interacted (likely automated)\n");
+        }
 
         section(sb, "What they did", day.features());
         section(sb, "Pages", day.pages());

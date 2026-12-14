@@ -123,7 +123,11 @@ function Report({ report }: { report: MetricsReport }) {
       </p>
 
       <div style={styles.tiles}>
-        <Tile label="Visitors" value={t.visitors} />
+        <Tile
+          label="Visitors"
+          value={t.visitors}
+          hint={t.unverifiedVisitors ? `+${t.unverifiedVisitors.toLocaleString()} never interacted, left out` : "interacted with the page"}
+        />
         <Tile label="New" value={t.newVisitors} />
         <Tile label="Returning" value={t.returningVisitors} hint="came on 2+ days" />
         <Tile label="Page views" value={t.pageViews} />

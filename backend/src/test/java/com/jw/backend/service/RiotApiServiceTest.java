@@ -675,4 +675,130 @@ class RiotApiServiceTest {
         assertNull(riotApiService.tryGetProfileIconId("p1", RiotRegion.NA, 50, 0));
         assertEquals(50, riotRateLimiter.availablePermits());
     }
+
+    // -- Fallback copies when Riot can't be called --
+    private void drainRiotBudget() {
+        // Waits through the per-second limit on the fake clock until the 2-minute budget is gone
+        while (riotRateLimiter.availablePermits() > 0) {
+            riotRateLimiter.tryAcquire(0, 1_000);
+        }
+    }
+
+    private static <T> T withRequest(java.util.function.Supplier<T> body) {
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(
+                        new org.springframework.mock.web.MockHttpServletRequest()));
+        try {
+            return body.get();
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    void budgetUsedUp_withFallbackCopy_servesItAndRecordsItsAge() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        String key = "ranked:" + RiotRegion.NA.platform() + ":p1";
+        when(valueOperations.get(key)).thenReturn(null);
+        when(valueOperations.get(RiotApiService.STALE_PREFIX + key)).thenReturn("1700000000000|[{\"tier\":\"GOLD\"}]");
+        drainRiotBudget();
+
+        Long since = withRequest(() -> {
+            assertEquals("[{\"tier\":\"GOLD\"}]", riotApiService.getRankedEntriesByPuuid("p1", RiotRegion.NA));
+            return StaleData.since();
+        });
+
+        assertEquals(1_700_000_000_000L, since);
+        // Nothing was re-stored: the old copy must not be passed off as fresh
+        verify(valueOperations, never()).set(anyString(), anyString(), any(Duration.class));
+    }
+
+    @Test
+    void budgetUsedUp_withoutFallbackCopy_stillFailsAsBefore() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        drainRiotBudget();
+
+        assertThrows(com.jw.backend.exception.RateLimitException.class,
+                () -> riotApiService.getRankedEntriesByPuuid("p1", RiotRegion.NA));
+    }
+
+    @Test
+    void freshCacheHit_doesNotMarkResponseStale() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("summoner:" + RiotRegion.NA.platform() + ":p1")).thenReturn("{\"profileIconId\":7}");
+
+        Long since = withRequest(() -> {
+            riotApiService.getSummonerByPuuid("p1", RiotRegion.NA);
+            return StaleData.since();
+        });
+
+        assertNull(since);
+    }
+
+    @Test
+    void staleData_keepsTheOldestTimeInOneRequest() {
+        Long since = withRequest(() -> {
+            StaleData.record(2_000L);
+            StaleData.record(1_000L);
+            StaleData.record(3_000L);
+            return StaleData.since();
+        });
+        assertEquals(1_000L, since);
+    }
+
+    @Test
+    void staleData_outsideARequest_isIgnored() {
+        StaleData.record(1_000L);
+        assertNull(StaleData.since());
+    }
+
+    @Test
+    void parseStale_readsTimeAndBody_andRejectsOtherShapes() {
+        RiotApiService.Stale stale = RiotApiService.parseStale("123|{\"a\":\"x|y\"}");
+        assertEquals(123L, stale.fetchedAtMs());
+        assertEquals("{\"a\":\"x|y\"}", stale.body());
+        assertNull(RiotApiService.parseStale("{\"no\":\"time\"}"));
+        assertNull(RiotApiService.parseStale("abc|{}"));
+        assertNull(RiotApiService.parseStale("|{}"));
+    }
+
+    @Test
+    void largeResponses_areStoredCompressed_andReadBackAsJson() throws Exception {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        String json = "[" + "{\"tier\":\"CHALLENGER\",\"leaguePoints\":1000},".repeat(100) + "{}]";
+
+        Method putMethod = RiotApiService.class.getDeclaredMethod("putCached", String.class, String.class, long.class);
+        putMethod.setAccessible(true);
+        putMethod.invoke(riotApiService, "k", json, 60_000L);
+
+        org.mockito.ArgumentCaptor<String> stored = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(valueOperations).set(eq("k"), stored.capture(), eq(Duration.ofMillis(60_000L)));
+        assertTrue(stored.getValue().startsWith(CacheCompression.MARKER));
+
+        when(valueOperations.get("k")).thenReturn(stored.getValue());
+        Method getMethod = RiotApiService.class.getDeclaredMethod("getCached", String.class);
+        getMethod.setAccessible(true);
+        assertEquals(json, getMethod.invoke(riotApiService, "k"));
+    }
+
+    @Test
+    void corruptCompressedEntry_isACacheMiss() throws Exception {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("k")).thenReturn(CacheCompression.MARKER + "%%%");
+
+        Method getMethod = RiotApiService.class.getDeclaredMethod("getCached", String.class);
+        getMethod.setAccessible(true);
+        assertNull(getMethod.invoke(riotApiService, "k"));
+    }
+
+    @Test
+    void corruptFallbackCopy_isIgnored() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        String key = "ranked:" + RiotRegion.NA.platform() + ":p1";
+        when(valueOperations.get(RiotApiService.STALE_PREFIX + key)).thenReturn("not-a-copy");
+        drainRiotBudget();
+
+        assertThrows(com.jw.backend.exception.RateLimitException.class,
+                () -> riotApiService.getRankedEntriesByPuuid("p1", RiotRegion.NA));
+    }
 }

@@ -203,13 +203,19 @@ jobs:
                 --network lol-net \
                 --restart unless-stopped \
                 redis:7-alpine \
-                redis-server --requirepass "$REDIS_PASSWORD"
+                redis-server --requirepass "$REDIS_PASSWORD" --maxmemory 64mb --maxmemory-policy allkeys-lru
               echo "Waiting for Redis..."
               for i in $(seq 1 15); do
                 docker exec lol-redis redis-cli --no-auth-warning -a "$REDIS_PASSWORD" ping 2>/dev/null | grep -q PONG && break
                 sleep 1
               done
             fi
+            # Redis only holds cached Riot responses (match details live 24h, fallback copies 24h), so
+            # cap it on this ~1GB box and evict the least recently used. Also applied to a running
+            # container, which the block above keeps instead of recreating.
+            docker exec lol-redis redis-cli --no-auth-warning -a "$REDIS_PASSWORD" CONFIG SET maxmemory 64mb >/dev/null
+            docker exec lol-redis redis-cli --no-auth-warning -a "$REDIS_PASSWORD" CONFIG SET maxmemory-policy allkeys-lru >/dev/null
+            docker exec lol-redis redis-cli --no-auth-warning -a "$REDIS_PASSWORD" INFO memory | grep -E "^(used_memory_human|maxmemory_human|maxmemory_policy):" || true
 
             # --- Stop docker-compose if running (migration from old setup) ---
             cd /home/ec2-user/lol-tracker 2>/dev/null && docker compose down 2>/dev/null || true

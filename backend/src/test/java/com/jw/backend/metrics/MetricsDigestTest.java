@@ -25,10 +25,10 @@ class MetricsDigestTest {
                 List.of(new MetricsReport.Count("reddit.com", 2, 2)), List.of());
     }
 
-    private final MetricsReport day = report(DAY, DAY, new MetricsReport.Totals(5, 3, 2, 9, 4, 1),
+    private final MetricsReport day = report(DAY, DAY, new MetricsReport.Totals(5, 3, 2, 9, 4, 1, 12),
             List.of(new MetricsReport.Day(DAY, 5, 3, 9, 4)),
             List.of(new MetricsReport.Count("player_view", 3, 3), new MetricsReport.Count("ai_analysis", 1, 1)));
-    private final MetricsReport week = report(DAY.minusDays(7), DAY.minusDays(1), new MetricsReport.Totals(0, 0, 0, 0, 0, 0),
+    private final MetricsReport week = report(DAY.minusDays(7), DAY.minusDays(1), new MetricsReport.Totals(0, 0, 0, 0, 0, 0, 0),
             List.of(new MetricsReport.Day(DAY.minusDays(2), 2, 2, 4, 0), new MetricsReport.Day(DAY.minusDays(1), 4, 1, 6, 2)),
             List.of());
 
@@ -44,6 +44,7 @@ class MetricsDigestTest {
         assertTrue(body.contains("Visitors:   5  (3 new, 2 returning)"), body);
         assertTrue(body.contains("7-day avg:  3.0 visitors/day"), body);
         assertTrue(body.contains("Signups:    1"), body);
+        assertTrue(body.contains("Left out:   12 visitors who never interacted (likely automated)"), body);
         assertTrue(body.contains("player_view          3  (3 visitors)"), body);
         assertTrue(body.contains("ai_analysis          1  (1 visitor)"), body);
         assertTrue(body.contains("reddit.com"), body);

@@ -134,6 +134,8 @@ public class UsageEventService {
     /**
      * Drop events older than the retention window, once a day. The visitors in them are kept in
      * archived_visitors first (in the same statement), so the all-time visitor count stays right.
+     * Only visitors who ever interacted are archived (the same rule as the count); the EXISTS sees
+     * the table as it was before this statement's delete.
      */
     @Scheduled(cron = "0 30 3 * * *", zone = "UTC")
     public void purgeOld() {
@@ -146,7 +148,10 @@ public class UsageEventService {
                     INSERT INTO archived_visitors (visitor_id, usernames)
                     SELECT visitor_id,
                            COALESCE(array_agg(DISTINCT username) FILTER (WHERE username IS NOT NULL), '{}')
-                    FROM gone WHERE visitor_id NOT LIKE 'ip-%' GROUP BY visitor_id
+                    FROM gone WHERE visitor_id NOT LIKE 'ip-%'
+                      AND EXISTS (SELECT 1 FROM usage_events x
+                                  WHERE x.visitor_id = gone.visitor_id AND x.event = 'engaged')
+                    GROUP BY visitor_id
                     ON CONFLICT (visitor_id) DO UPDATE SET usernames = ARRAY(
                         SELECT DISTINCT u FROM unnest(archived_visitors.usernames || EXCLUDED.usernames) u)
                     """, cutoff);

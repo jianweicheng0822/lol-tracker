@@ -23,7 +23,12 @@ public class TrackController {
     static final Pattern PAGE = Pattern.compile("^[a-z_]{1,30}$");
     static final Pattern HOST = Pattern.compile("^[a-z0-9.-]{1,100}$");
 
-    public record TrackRequest(String page, String referrer) {
+    /**
+     * @param engaged true for the one message a page sends on the visitor's first real interaction
+     *                (scroll, click, touch, key, mouse move): that is what makes the visitor count,
+     *                since scrapers that load pages in a headless browser never send it
+     */
+    public record TrackRequest(String page, String referrer, Boolean engaged) {
     }
 
     private final UsageEventService usageEvents;
@@ -35,6 +40,10 @@ public class TrackController {
     @PostMapping("/api/nav")
     public ResponseEntity<Void> track(@RequestBody(required = false) TrackRequest body, HttpServletRequest request) {
         if (body != null && body.page() != null && PAGE.matcher(body.page()).matches()) {
+            if (Boolean.TRUE.equals(body.engaged())) {
+                usageEvents.record("engaged", body.page(), request);
+                return ResponseEntity.noContent().build();
+            }
             usageEvents.record("page_view", body.page(), request);
             String host = referrerHost(body.referrer(), request.getServerName());
             if (host != null) {

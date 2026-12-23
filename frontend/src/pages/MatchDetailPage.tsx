@@ -7,7 +7,7 @@
  * ScoreboardTeamTable for standard 5v5 modes. Player names are clickable
  * to navigate to their match history.
  */
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useParams, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { fetchMatchDetail } from "../api";
 import type { MatchDetail } from "../types";
@@ -22,8 +22,12 @@ import {
 import { ScoreboardTeamTable, ArenaScoreboard, ScoreboardSwipeHint } from "../components/ScoreboardTable";
 import { COLORS } from "../utils/colors";
 import { teamsWithPlayerFirst } from "../utils/scoreboard";
+import { isRoastable } from "../utils/roast";
 import AppHeader from "../components/AppHeader";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+
+// Only loaded when someone presses the button
+const RoastShow = lazy(() => import("../components/RoastShow"));
 
 export default function MatchDetailPage() {
   const { region, matchId } = useParams<{ region: string; matchId: string }>();
@@ -36,6 +40,7 @@ export default function MatchDetailPage() {
   const [match, setMatch] = useState<MatchDetail | null>(null);
   const [status, setStatus] = useState<"loading" | "error" | "done">("loading");
   const [errorMsg, setErrorMsg] = useState("");
+  const [showRoast, setShowRoast] = useState(false);
 
   const ddVersion = useDdragonVersion();
   const imgBase = ddragonBase(ddVersion);
@@ -62,6 +67,7 @@ export default function MatchDetailPage() {
     return () => { cancelled = true; };
   }, [region, matchId]);
 
+  const closeRoast = useCallback(() => setShowRoast(false), []);
   const myParticipant = match?.participants.find((p) => p.puuid === puuid);
   const myWin = myParticipant?.win;
   const queueName = match ? queueLabel(match.queueId) : "";
@@ -96,12 +102,27 @@ export default function MatchDetailPage() {
                   {timeAgo(match.gameEndTimestamp)}
                 </span>
               </div>
-              {myParticipant && (
-                <span style={{ fontSize: 18, fontWeight: 700, color: myWin ? "#0AC8B9" : "#E84057" }}>
-                  {myWin ? "Victory" : "Defeat"}
-                </span>
-              )}
+              <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+                {myParticipant && (
+                  <span style={{ fontSize: 18, fontWeight: 700, color: myWin ? "#0AC8B9" : "#E84057" }}>
+                    {myWin ? "Victory" : "Defeat"}
+                  </span>
+                )}
+                {isRoastable(match) && (
+                  <button onClick={() => setShowRoast(true)} style={styles.roastBtn}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />
+                    </svg>
+                    {myWin ? "Who got carried?" : "Who threw?"}
+                  </button>
+                )}
+              </div>
             </div>
+            {showRoast && (
+              <Suspense fallback={null}>
+                <RoastShow match={match} region={region!} puuid={myParticipant ? puuid : ""} onClose={closeRoast} />
+              </Suspense>
+            )}
 
             {/* Scoreboard: scrolls sideways on its own when wider than the page */}
             <div style={{ overflowX: "auto" }} data-testid="scoreboard-scroll" tabIndex={0} role="region" aria-label="Scoreboard">
@@ -154,6 +175,20 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "pointer",
     fontSize: 13,
   },
+  roastBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: 9,
+    padding: "10px 18px",
+    borderRadius: 3,
+    border: "none",
+    background: "linear-gradient(180deg, #D8AE55, #A97F2B)",
+    color: "#010A13",
+    fontSize: 14,
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+    cursor: "pointer",
+  },
   content: {
     maxWidth: 1100,
     margin: "0 auto",
@@ -163,6 +198,8 @@ const styles: Record<string, React.CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 12,
     marginBottom: 24,
     padding: "16px 20px",
     background: "rgba(255,255,255,0.03)",

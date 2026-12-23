@@ -24,6 +24,20 @@ class RateLimitServiceTest {
         rateLimitService = new RateLimitService();
     }
 
+    /** New "who threw?" verdicts: 10 per visitor per hour, and a daily cap for the whole site. */
+    @Test
+    void tryReserveRoast_limitsEachVisitorAndTheSite() {
+        for (int i = 0; i < 10; i++) assertTrue(rateLimitService.tryReserveRoast("1.1.1.1"));
+        assertFalse(rateLimitService.tryReserveRoast("1.1.1.1"));
+        assertTrue(rateLimitService.tryReserveRoast("2.2.2.2"));
+
+        rateLimitService.setRoastDailyLimit(12);
+        assertTrue(rateLimitService.tryReserveRoast("3.3.3.3"));
+        assertFalse(rateLimitService.tryReserveRoast("4.4.4.4"));
+        rateLimitService.reset();
+        assertTrue(rateLimitService.tryReserveRoast("4.4.4.4"));
+    }
+
     /** Verify that PRO-tier users are never rate limited. */
     @Test
     void checkRateLimit_proUser_neverThrows() {

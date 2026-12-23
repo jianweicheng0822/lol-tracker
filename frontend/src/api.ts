@@ -5,6 +5,7 @@
  * @module frontend.api
  */
 import { getVisitorId } from "./utils/visitor";
+import type { Roast } from "./utils/roast";
 
 /**
  * Base URL for API requests. In development the browser calls the backend on
@@ -306,6 +307,22 @@ export async function fetchMatchDetail(matchId: string, region: string) {
     `${BASE}/api/matches/full-detail?matchId=${encodeURIComponent(matchId)}&region=${region}`,
     fetchOpts()
   );
+  if (!res.ok) throw new Error(await readErrorMessage(res));
+  return res.json();
+}
+
+/** The AI looks several things up before it answers, so this takes longer than other calls. */
+const ROAST_TIMEOUT_MS = 75_000;
+
+/**
+ * Get the "Who threw?" verdict for a match, making it first if nobody has asked for it yet.
+ *
+ * @param puuid - Whose team to judge; the losing team when empty.
+ */
+export async function fetchRoast(matchId: string, region: string, puuid: string): Promise<Roast> {
+  const params = new URLSearchParams({ matchId, region });
+  if (puuid) params.set("puuid", puuid);
+  const res = await fetchWithTimeout(`${BASE}/api/roast?${params}`, fetchOpts({ method: "POST" }), ROAST_TIMEOUT_MS);
   if (!res.ok) throw new Error(await readErrorMessage(res));
   return res.json();
 }

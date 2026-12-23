@@ -26,6 +26,7 @@ class UsageTrackingInterceptorTest {
         assertEquals("login_oauth", UsageTrackingInterceptor.eventFor("GET", "/api/oauth2/google/callback"));
         assertEquals("multi_search", UsageTrackingInterceptor.eventFor("POST", "/api/multi-search"));
         assertEquals("ai_analysis", UsageTrackingInterceptor.eventFor("POST", "/api/analyze/stream"));
+        assertEquals("match_roast", UsageTrackingInterceptor.eventFor("POST", "/api/roast"));
         assertEquals("signup", UsageTrackingInterceptor.eventFor("POST", "/api/auth/register"));
         assertEquals("checkout_start", UsageTrackingInterceptor.eventFor("POST", "/api/checkout/session"));
     }

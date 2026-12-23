@@ -19,12 +19,13 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 ## Engineering highlights
 
 - **Zero-downtime deploys on a single 1 GB server.** Each release starts next to the running one (blue/green) and nginx switches over only once it's healthy; if it never gets healthy, the old version keeps serving. Measured during a deploy: 0 failed requests out of 1,046. → [Deployment](#deployment)
-- **1,000+ automated tests gate every deploy.** 574 frontend unit tests, 507 backend unit and 30 integration tests (real PostgreSQL via Testcontainers), and 20 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
+- **1,000+ automated tests gate every deploy.** 590 frontend unit tests, 542 backend unit and 31 integration tests (real PostgreSQL via Testcontainers), and 22 Playwright end-to-end runs on desktop and phone. Smoke tests then check the live site after each release. → [Testing](#testing)
 - **Security-reviewed.** OAuth sign-in hardened against login CSRF, per-visitor rate limits behind Cloudflare, Stripe webhook signature checks, and CodeQL scanning with 0 open alerts. → [Security](#security)
 - **Accessible.** Checked with axe-core (0 violations on every page); every control works from the keyboard, and the layout holds down to a 320px-wide phone.
 - **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget. When the budget runs out or Riot fails, pages show the last copy they got (kept 24 hours) and say how old it is, instead of an error; large responses are gzipped so the 64 MB Redis holds more of them.
 - **Its own data pipeline.** A scheduled job records matches and LP for tracked players, building the LP history Riot doesn't provide: 140K+ matches and 35K+ LP snapshots for 1,200+ players so far.
 - **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. Bot traffic that had nearly doubled reported usage (a script polling the API with a browser user agent) was found and removed, along with requests pages make on their own. A visitor now counts only after a real interaction (scroll, click, tap, key), which leaves out scrapers that drive a real browser; an alert email goes out within 15 minutes of an unusual spike and says whether it looks like people or a scraper. → [Real usage](#real-usage)
+- **An AI agent that has to show its evidence.** "Who threw?" on a match page sends an agent to investigate your team: it picks what to look up (lane matchups, every death, objectives) through function calls, then announces the verdict out loud. The server checks each verdict before anyone sees it: every number must come from a fact the agent was given, and the blame must be plausible. If it fails twice or OpenAI is down, rules decide instead. About $0.0015 per match, stored so nobody pays twice. → [How it works](#who-threw)
 - **Streaming AI coaching behind a PRO tier.** Match analysis streams from OpenAI over Server-Sent Events. PRO is granted only by signature-verified Stripe webhooks (Stripe runs in test mode, so no real charges).
 
 ## Real usage
@@ -82,6 +83,8 @@ What that says: people find the site through search, look up one player and leav
 
 **Multi-Search** — Look up to 5 players at once, or paste lines straight from the champ select chat, to compare ranks, main champions and recent games. The search is kept in the URL, so it can be shared
 
+**Who Threw?** — One button on a match page plays a full-screen show, read aloud by the browser: who threw the game, who fed and who tried their best (on a win: who got carried). English or Chinese. Just for fun: it judges one game, names champions rather than players, and keeps no scores or rankings
+
 **AI Match Analysis** — Click the sparkle button on a match to chat about it. Answers stream in as they're written (Server-Sent Events); the prompt is built on the server from the match data
 
 **Feedback** — A Feedback button on every page (in the header on wider screens, floating in the corner on phones) sends bug reports and ideas (with the page they came from) straight to the database, and emails each one to the maintainer when `FEEDBACK_NOTIFY_EMAIL` is set. Admins read and resolve them in an inbox reached from the account menu; to everyone else the inbox doesn't exist (404)
@@ -126,14 +129,34 @@ graph LR
 
 The React app is built into the Spring Boot image and served by it, so one container serves both the site and the API. nginx sits in front of it, and Cloudflare in front of nginx.
 
+### Who threw?
+
+```mermaid
+flowchart LR
+    Match["Match data +<br/>timeline"] --> Agent["Agent<br/>(OpenAI)"]
+    Agent -->|"looks up lanes, deaths,<br/>early kills, objectives"| Tools["Lookup tools<br/>(numbered facts)"]
+    Tools --> Agent
+    Agent -->|"verdict + evidence ids"| Check{"Server check"}
+    Check -->|"rejected: 1 retry"| Agent
+    Check -->|"passes"| Store[("Stored")]
+    Check -->|"fails twice"| Rules["Rule-based verdict"]
+    Rules --> Store
+```
+
+- **The agent decides what to look at.** It gets one line per player, then calls tools for whatever it finds suspicious: at most 8 lookups and 7 model calls per match, and no new call after 30 seconds.
+- **Its claims are checked.** Every fact it is told has an id. A verdict is rejected if it cites a fact that doesn't exist or is about someone else, contains a number that isn't in the facts about that champion (or gives a player the wrong kills or deaths), or blames a player the stats clear. This checks numbers and evidence, not the wording of the jokes.
+- **It always answers.** With OpenAI down or a limit reached, a rule-based verdict (each player against their lane opponent) takes over.
+- **It's cheap.** Verdicts on real matches took 6–16 seconds and cost about $0.0015 each. Two people opening the same match at once share one verdict.
+- **It's private.** OpenAI gets champions and match statistics, never player names or ids.
+
 ## Testing
 
 | Suite | Count | Tool | What it covers |
 |-------|------:|------|----------------|
-| Frontend unit | 574 | Vitest, React Testing Library | Components, pages, hooks, utilities, API client |
-| Backend unit | 507 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
-| Backend integration | 30 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics |
-| End-to-end | 20 | Playwright | 10 user journeys, each on desktop and phone |
+| Frontend unit | 590 | Vitest, React Testing Library | Components, pages, hooks, utilities, API client |
+| Backend unit | 542 | JUnit, MockMvc, Mockito | Controllers (`@WebMvcTest` with mocked services) and services (Mockito), no database |
+| Backend integration | 31 | Testcontainers | Real PostgreSQL with the Flyway migrations: auth, account linking, favorites, subscriptions, feedback, usage analytics, match verdicts |
+| End-to-end | 22 | Playwright | 11 user journeys, each on desktop and phone |
 | Smoke | 3 | Playwright | The live site, right after each deploy |
 
 Everything except the smoke tests runs in CI on every pull request and push. Backend line coverage must stay at 70% or more (JaCoCo; currently 81%).
@@ -146,6 +169,7 @@ Everything except the smoke tests runs in CI on every pull request and push. Bac
 - switching between players
 - leaderboard paging, kept in the URL across a reload
 - favorites: remove, then undo
+- the "Who threw?" show, from the button to the last scene
 - the 404 page
 - no sideways scrolling on the home, player and leaderboard pages
 
@@ -158,9 +182,9 @@ The tests were checked to fail when the feature they cover is broken.
 
 | Area | Count | Examples |
 |------|------:|----------|
-| Components | 267 | MatchList, ScoreboardTable, FavoritesList, PerformanceModal, ProfileHeader, OverviewTab, ChampionsTab |
-| Utilities | 106 | `playerInsights`, `trends`, LP conversion and chart axes, URL helpers |
-| Pages and routing | 115 | HomePage, PlayerPage, MatchDetailPage, LeaderboardPage, MultiSearchPage, AdminFeedbackPage, LegalPage |
+| Components | 277 | MatchList, RoastShow, ScoreboardTable, FavoritesList, PerformanceModal, ProfileHeader, OverviewTab, ChampionsTab |
+| Utilities | 112 | `playerInsights`, `trends`, LP conversion and chart axes, URL helpers |
+| Pages and routing | 117 | HomePage, PlayerPage, MatchDetailPage, LeaderboardPage, MultiSearchPage, AdminFeedbackPage, LegalPage |
 | API client | 55 | Token handling, login/register, error parsing |
 | Hooks | 29 | `usePageTracking`, `useAuth`, `useBodyScrollLock`, `useIsMobile`, `useTabNavigation`, `useDocumentTitle` |
 
@@ -193,7 +217,7 @@ The backend was reviewed by hand, and CodeQL scans the Java, TypeScript and work
 | Account takeover through OAuth | Only provider-verified emails are used to link accounts |
 | Login tokens leaking into logs | After OAuth sign-in the token is passed in the URL fragment (`#token=`), which browsers never send to the server |
 | Getting PRO without paying | PRO is granted only by Stripe webhooks with a verified signature |
-| Running up the OpenAI bill | PRO is free while Stripe is in test mode, so the AI endpoint is capped on its own: 20 requests per hour per user, 300 per day across the site, and requests are size-checked before they reach OpenAI (at most 20 messages, user messages up to 1,000 characters, only `user`/`assistant` roles so a client can't inject its own system prompt) |
+| Running up the OpenAI bill | "Who threw?" is open to everyone, so new verdicts are capped at 10 per hour per IP and 100 per day across the site; past that, the free rule-based verdict is used. PRO is free while Stripe is in test mode, so the AI chat is capped on its own: 20 requests per hour per user, 300 per day across the site, and requests are size-checked before they reach OpenAI (at most 20 messages, user messages up to 1,000 characters, only `user`/`assistant` roles so a client can't inject its own system prompt) |
 | Feedback spam | 5 messages per hour per IP and 200 per day across the site (counted in the database, so restarts don't reset it), a hidden honeypot field that only bots fill in, and length and email checks |
 | Finding the admin inbox | Admins are listed in `ADMIN_USERNAMES`; the admin API and page answer 404 to everyone else, logged in or not, and the menu link only appears for admins |
 | Leaking the maintainer's email | The notification address and SMTP login live only in server environment variables; the browser never sees them. The email is sent on a background thread, so a slow or failing mail server can't slow down or break a submission |
@@ -304,7 +328,7 @@ docker run -p 8080:8080 \
 
 ### External APIs
 - **[Riot Games API](https://developer.riotgames.com)** — Account, match, ranked, summoner and live game (spectator) data
-- **[OpenAI API](https://platform.openai.com)** — GPT-4o-mini for AI match analysis
+- **[OpenAI API](https://platform.openai.com)** — GPT-6 Luna for the "Who threw?" agent (Responses API with function calling) and AI match analysis
 - **[Stripe API](https://stripe.com)** — Checkout, subscription lifecycle and webhooks
 - **[DDragon CDN](https://ddragon.leagueoflegends.com)** — Champion, item, spell and profile icons
 - **[Community Dragon](https://communitydragon.org)** — Ranked tier icons, Arena augment icons
@@ -376,6 +400,8 @@ Create a `backend/.env` file (or set env vars). The backend uses [spring-dotenv]
 | `STRIPE_WEBHOOK_SECRET` | No | — | Stripe webhook signing secret |
 | `STRIPE_PRICE_ID` | No | — | Stripe Price ID for the PRO plan |
 | `AI_DAILY_LIMIT` | No | `300` | Maximum AI analysis requests per UTC day across all users |
+| `ROAST_DAILY_LIMIT` | No | `100` | Maximum new AI "Who threw?" verdicts per UTC day across all users |
+| `OPENAI_MODEL` | No | `gpt-6-luna` | OpenAI model for the AI features |
 | `ADMIN_USERNAMES` | No | — | Comma-separated usernames that can read feedback at `/admin/feedback` |
 | `FEEDBACK_DAILY_LIMIT` | No | `200` | Maximum feedback messages saved per UTC day across all users |
 | `FEEDBACK_NOTIFY_EMAIL` | No | — | Where to email new feedback and the daily usage summary; empty means both are only saved to the database |
@@ -428,6 +454,7 @@ Interactive Swagger UI is available at `/swagger-ui.html` when the app is runnin
 | | GET | `/api/global/overview` | Global aggregate stats |
 | AI | POST | `/api/analyze` | AI match analysis (sync, PRO only) |
 | | POST | `/api/analyze/stream` | AI match analysis (SSE streaming, PRO only) |
+| | POST | `/api/roast` | "Who threw?" verdict for one team in a match (stored after the first request) |
 | Subscription | GET | `/api/tier` | Get current user's subscription tier |
 | | GET | `/api/subscription` | Get subscription details |
 | | POST | `/api/subscription/cancel` | Cancel subscription at period end |
@@ -470,6 +497,7 @@ PostgreSQL with Flyway-managed migrations. The schema is validated at startup (`
 | `V11__add_released_usernames.sql` | Holds a username given up by a rename for 24 hours, so nobody else can take it while old tokens still carry it |
 | `V12__add_archived_visitors.sql` | Keeps the visitors whose events were purged after 180 days, so the all-time visitor count never shrinks |
 | `V13__add_engaged_events.sql` | Visitors count only after a real interaction: marks past visitors as interacted, except the Dec 11 scraper |
+| `V14__add_match_roasts.sql` | Stores "Who threw?" verdicts and the tokens they used, one per team per match |
 
 </details>
 
@@ -497,6 +525,7 @@ lol-tracker/
 │   │   ├── entity/             # JPA entities (AppUser, MatchRecord, etc.)
 │   │   ├── dto/                # Immutable records for API transport
 │   │   ├── metrics/            # Usage analytics: event recording, admin report, daily email
+│   │   ├── roast/              # "Who threw?": agent, lookup tools, verdict check, rule-based fallback
 │   │   ├── region/             # Riot region routing/platform mappings
 │   │   ├── util/               # LogSanitizer, PlayerFields (input validation)
 │   │   └── exception/          # Global exception handler + custom exceptions

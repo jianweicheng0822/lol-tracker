@@ -25,7 +25,7 @@ class AiAnalyzeServiceTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private AiAnalyzeService createService() {
-        return new AiAnalyzeService("fake-api-key", objectMapper);
+        return new AiAnalyzeService("fake-api-key", objectMapper, "gpt-6-luna");
     }
 
     /** Verify that buildOpenAiMessages produces a system message and user messages. */

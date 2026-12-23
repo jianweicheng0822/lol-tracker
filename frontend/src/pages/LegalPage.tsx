@@ -10,7 +10,7 @@ import { COLORS } from "../utils/colors";
 import { RIOT_DISCLAIMER } from "../components/SiteFooter";
 
 /** Shown at the top of both pages; change it whenever either text changes. */
-export const LEGAL_LAST_UPDATED = "November 29, 2026";
+export const LEGAL_LAST_UPDATED = "December 22, 2026";
 
 type Section = { heading: string; body: React.ReactNode };
 
@@ -275,11 +275,16 @@ export function PrivacyPage() {
                 <li><strong>Riot Games API</strong>: to look up game data for the players you search.</li>
                 <li><strong>Amazon Web Services</strong>: hosts our servers and database in the United States.</li>
                 <li><strong>Cloudflare</strong>: delivers the site and protects it from attacks, which means it handles your IP address and requests.</li>
+                <li>
+                  <strong>OpenAI</strong>: when someone presses "Who threw?" on a match, we send that
+                  match's statistics (champions, scores and event times) to write the verdict. Player
+                  names, Riot IDs and account ids are not sent.
+                </li>
                 <li><strong>Google and Discord</strong>: only if you choose to sign in with them.</li>
               </ul>
               <p>
-                If we launch the paid plan we are testing, it would also use Stripe (payments) and
-                OpenAI (AI analysis of match statistics); we will update this policy first.
+                If we launch the paid plan we are testing, it would also use Stripe (payments) and send
+                OpenAI the questions you type in the AI chat; we will update this policy first.
               </p>
               <p>
                 We may also disclose information if the law requires it. We don't sell or rent personal

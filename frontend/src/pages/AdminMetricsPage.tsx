@@ -36,6 +36,7 @@ const EVENT_LABELS: Record<string, string> = {
   leaderboard: "Leaderboard",
   multi_search: "Multi-search",
   ai_analysis: "AI analysis",
+  match_roast: "Who threw?",
   signup: "Signed up",
   login: "Logged in",
   login_oauth: "Logged in (OAuth)",

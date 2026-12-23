@@ -1,0 +1,68 @@
+package com.jw.backend.roast;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** One made-up match for the roast tests: team 100 lost and Ahri was far behind Katarina. */
+final class RoastTestData {
+
+    static final ObjectMapper MAPPER = new ObjectMapper();
+    static final String MATCH_ID = "NA1_1";
+
+    private RoastTestData() {}
+
+    static String detailJson(int queueId, int durationSec) {
+        return MAPPER.writeValueAsString(Map.of("info", Map.of("queueId", queueId, "gameDuration", durationSec, "participants", List.of(
+                player(1, "Shen", "TOP", 1, 5, 8, 10200, 8500), player(2, "Graves", "JUNGLE", 7, 6, 5, 18700, 12000),
+                player(3, "Ahri", "MIDDLE", 2, 9, 1, 10484, 9000), player(4, "Draven", "BOTTOM", 5, 8, 1, 15400, 11000),
+                player(5, "Alistar", "UTILITY", 1, 11, 10, 4900, 6800),
+                player(6, "Garen", "TOP", 5, 1, 3, 20500, 13100), player(7, "Zac", "JUNGLE", 3, 2, 16, 12100, 11000),
+                player(8, "Katarina", "MIDDLE", 14, 3, 8, 31324, 14900), player(9, "Vayne", "BOTTOM", 11, 5, 9, 24100, 13900),
+                player(10, "Leona", "UTILITY", 6, 5, 17, 13900, 9400)))));
+    }
+
+    private static Map<String, Object> player(int id, String champion, String role, int k, int d, int a, int damage, int gold) {
+        return Map.ofEntries(Map.entry("participantId", id), Map.entry("puuid", "p" + id), Map.entry("championName", champion),
+                Map.entry("riotIdGameName", "SecretName" + id), Map.entry("teamPosition", role),
+                Map.entry("teamId", id <= 5 ? 100 : 200), Map.entry("kills", k), Map.entry("deaths", d),
+                Map.entry("assists", a), Map.entry("goldEarned", gold), Map.entry("totalDamageDealtToChampions", damage),
+                Map.entry("totalMinionsKilled", 150), Map.entry("neutralMinionsKilled", 10),
+                Map.entry("visionScore", 20), Map.entry("win", id > 5));
+    }
+
+    /** Katarina kills Ahri alone at 5:12 and with help at 16:00; a dragon follows 30 seconds after that. */
+    static String timelineJson() {
+        List<Map<String, Object>> frames = new ArrayList<>();
+        for (int minute = 0; minute <= 20; minute++) {
+            Map<String, Object> players = new HashMap<>();
+            for (int id = 1; id <= 10; id++) {
+                players.put(String.valueOf(id), Map.of("totalGold", minute * (id == 8 ? 500 : 300),
+                        "minionsKilled", minute * 6, "jungleMinionsKilled", 0));
+            }
+            List<Map<String, Object>> events = switch (minute) {
+                case 6 -> List.of(Map.of("type", "CHAMPION_KILL", "timestamp", 312_000, "killerId", 8, "victimId", 3));
+                case 17 -> List.of(
+                        Map.of("type", "CHAMPION_KILL", "timestamp", 960_000, "killerId", 8, "victimId", 3,
+                                "assistingParticipantIds", List.of(7)),
+                        Map.of("type", "ELITE_MONSTER_KILL", "timestamp", 990_000, "monsterType", "DRAGON", "killerTeamId", 200),
+                        Map.of("type", "BUILDING_KILL", "timestamp", 1_015_000, "buildingType", "TOWER_BUILDING", "teamId", 100));
+                default -> List.of();
+            };
+            frames.add(Map.of("timestamp", minute * 60_000 + 20, "participantFrames", players, "events", events));
+        }
+        return MAPPER.writeValueAsString(Map.of("info", Map.of("frames", frames)));
+    }
+
+    static JsonNode json(String text) {
+        return MAPPER.readTree(text);
+    }
+
+    static MatchFacts facts() {
+        return new MatchFacts(MATCH_ID, json(detailJson(420, 1560)), json(timelineJson()));
+    }
+}

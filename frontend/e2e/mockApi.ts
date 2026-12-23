@@ -8,6 +8,7 @@ import {
   makeRankedEntry,
 } from "../src/test/fixtures";
 import type { FavoritePlayer, LeaderboardEntry } from "../src/types";
+import type { Roast } from "../src/utils/roast";
 
 export const PLAYER = makeAccount({ puuid: "faker-puuid", gameName: "Faker", tagLine: "KR1" });
 export const OTHER_PLAYER = makeAccount({ puuid: "caps-puuid", gameName: "Caps", tagLine: "EUW" });
@@ -27,6 +28,19 @@ const LEADERBOARD: LeaderboardEntry[] = Array.from({ length: 120 }, (_, i) => ({
   losses: 150,
   winRate: 57.1,
 }));
+
+const roastPick = (champion: string, en: string) => ({
+  champion, kills: 1, deaths: 9, assists: 2, killParticipation: 40, compare: null, killer: null, line: { en, zh: en },
+});
+
+/** Verdict on the fixture match's winning team. */
+const ROAST: Roast = {
+  matchId: "NA1_100", teamId: 100, win: true, source: "ai", feeder: null,
+  worst: roastPick("Garen", "{Garen} spun in circles."),
+  tried: roastPick("Jinx", "{Jinx} did the rest."),
+  outro: { en: "Say thank you.", zh: "说谢谢。" },
+  steps: ["compare_lane:Garen"],
+};
 
 type Options = {
   /** Favorites returned to a logged-in user. */
@@ -59,6 +73,8 @@ export async function mockApi(page: Page, { favorites = [] }: Options = {}) {
         return json(url.searchParams.get("start") === "0" ? MATCHES : []);
       case "/api/matches/full-detail":
         return json(makeMatchDetail({ matchId: url.searchParams.get("matchId") ?? "NA1_100" }));
+      case "/api/roast":
+        return method === "POST" ? json(ROAST) : json({ message: "Method not allowed" }, 405);
       case "/api/stats":
         return json(makePlayerStats());
       case "/api/ranked":

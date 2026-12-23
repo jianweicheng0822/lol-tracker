@@ -1,0 +1,354 @@
+/**
+ * @file RoastShow.tsx
+ * @description Full-screen "Who threw?" show for one match: an announcer reads the AI's verdict
+ *   while the worst player, the feeder and the one who tried get their scenes.
+ * @module frontend.components
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchRoast } from "../api";
+import type { MatchDetail } from "../types";
+import { championIconUrl, ddragonBase, useDdragonVersion } from "../utils/ddragon";
+import { championDisplayName, useChampionNames } from "../utils/champion";
+import {
+  fillChampions, introLines, ROAST_TEXT, savedRoastLang, saveRoastLang,
+  type Roast, type RoastLang, type RoastPick,
+} from "../utils/roast";
+import { RoastAudio } from "../utils/roastAudio";
+import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import "./RoastShow.css";
+
+type Props = {
+  match: MatchDetail;
+  region: string;
+  /** The player whose page this came from; empty when opened from a plain link. */
+  puuid: string;
+  onClose: () => void;
+};
+
+type Scene =
+  | { kind: "intro" }
+  | { kind: "cards"; lit: number }
+  | { kind: "worst" | "feeder" | "tried" | "finale"; roast: Roast }
+  | { kind: "error" };
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const art = (kind: "splash" | "loading", champion: string) =>
+  `url(https://ddragon.leagueoflegends.com/cdn/img/champion/${kind}/${champion}_0.jpg)`;
+
+/** DDragon key → Chinese name (阿狸). DDragon's zh_CN puts it in `title`; `name` is the epithet. */
+async function loadChineseNames(version: string): Promise<Record<string, string>> {
+  try {
+    const res = await fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/zh_CN/champion.json`);
+    const { data } = (await res.json()) as { data: Record<string, { title: string }> };
+    return Object.fromEntries(Object.entries(data).map(([key, champion]) => [key, champion.title]));
+  } catch {
+    return {}; // English names are fine too
+  }
+}
+
+export default function RoastShow({ match, region, puuid, onClose }: Props) {
+  useBodyScrollLock();
+  const version = useDdragonVersion();
+  const englishNames = useChampionNames();
+  const [chineseNames, setChineseNames] = useState<Record<string, string>>({});
+  const [lang, setLang] = useState<RoastLang>(savedRoastLang);
+  const [muted, setMuted] = useState(false);
+  const [scene, setScene] = useState<Scene>({ kind: "intro" });
+  const [caption, setCaption] = useState("");
+  const [audio] = useState(() => new RoastAudio());
+  const closeRef = useRef<HTMLButtonElement>(null);
+  /** Goes up whenever the show restarts or closes; an older run sees that and stops. */
+  const run = useRef(0);
+  const verdict = useRef<Promise<Roast> | null>(null);
+
+  const me = match.participants.find((p) => p.puuid === puuid);
+  const team = useMemo(() => {
+    const teamId = me?.teamId ?? match.teams.find((t) => !t.win)?.teamId ?? 100;
+    return match.participants.filter((p) => p.teamId === teamId);
+  }, [match, me]);
+  const win = team[0]?.win ?? false;
+  const text = ROAST_TEXT[lang];
+
+  // The show runs for a minute; names that load meanwhile should be used without restarting it
+  const nameOf = useCallback(
+    (key: string) => (lang === "zh" && chineseNames[key]) || championDisplayName(key, englishNames),
+    [lang, chineseNames, englishNames],
+  );
+  const latestNameOf = useRef(nameOf);
+  useEffect(() => { latestNameOf.current = nameOf; }, [nameOf]);
+
+  const play = useCallback(async () => {
+    const mine = ++run.current;
+    const stopped = () => mine !== run.current;
+    const t = ROAST_TEXT[lang];
+    audio.hush();
+    verdict.current ??= fetchRoast(match.matchId, region, puuid);
+    const loading = verdict.current;
+    let roast: Roast | null = null;
+    let failed = false;
+    loading.then((r) => { roast = r; }, () => { failed = true; });
+
+    // Read directly: state set during this run may not have rendered yet
+    let zhNames: Record<string, string> = {};
+    const name = (key: string) => zhNames[key] ?? latestNameOf.current(key);
+    const say = async (line: string) => {
+      setCaption(line);
+      await audio.speak(line, lang);
+    };
+    const reveal = async (kind: "worst" | "feeder" | "tried", r: Roast, pick: RoastPick) => {
+      setScene({ kind, roast: r });
+      const isMe = me?.championName === pick.champion;
+      await say((kind === "worst" && isMe ? t.itsYou : "") + fillChampions(pick.line[lang], name));
+    };
+
+    setScene({ kind: "intro" });
+    // Let the Chinese names arrive first; they're cached after the first time
+    if (lang === "zh") {
+      const loaded = loadChineseNames(version).then((names) => {
+        zhNames = names;
+        if (!stopped()) setChineseNames(names);
+      });
+      await Promise.race([loaded, wait(1200)]);
+    }
+    if (stopped()) return;
+    const [opening, question] = introLines(lang, me ? name(me.championName) : null,
+      Math.floor(match.gameDurationSec / 60), win);
+    await say(opening);
+    if (stopped()) return;
+    setScene({ kind: "cards", lit: -1 });
+    await say(question);
+
+    // Drum roll until the verdict is in
+    let lit = 0;
+    for (; !roast && !failed; lit++) {
+      if (stopped()) return;
+      setCaption(t.loading);
+      setScene({ kind: "cards", lit: lit % 5 });
+      audio.tick();
+      await wait(190);
+    }
+    if (stopped()) return;
+    if (!roast) {
+      verdict.current = null; // so trying again asks again
+      setCaption(t.failed);
+      setScene({ kind: "error" });
+      return;
+    }
+    const r: Roast = roast;
+    setCaption("");
+    // Slow down and land on the culprit
+    const target = team.findIndex((p) => p.championName === r.worst.champion);
+    const total = 20 + ((((target - lit - 20) % 5) + 5) % 5);
+    for (let i = 0; i <= total; i++) {
+      if (stopped()) return;
+      setScene({ kind: "cards", lit: (lit + i) % 5 });
+      audio.tick();
+      await wait(55 + (i / total) ** 3 * 330);
+    }
+    if (stopped()) return;
+
+    audio.slam();
+    await reveal("worst", r, r.worst);
+    if (stopped()) return;
+    if (r.feeder) {
+      const shown = Promise.all([reveal("feeder", r, r.feeder), wait(500 + r.feeder.deaths * DEATH_MS + 400)]);
+      for (let i = 0; i < r.feeder.deaths; i++) {
+        await wait(i === 0 ? 500 : DEATH_MS);
+        if (stopped()) return;
+        audio.pop(i);
+      }
+      await shown;
+      if (stopped()) return;
+    }
+    audio.chime();
+    await reveal("tried", r, r.tried);
+    if (stopped()) return;
+    setScene({ kind: "finale", roast: r });
+    await say(fillChampions(r.outro[lang], name));
+    if (stopped()) return;
+    setCaption(r.source === "ai" ? t.byAi(r.steps.length) : t.byRules);
+  }, [audio, lang, match, me, puuid, region, team, version, win]);
+
+  const stop = useCallback(() => {
+    run.current++;
+    audio.hush();
+  }, [audio]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => void play(), 0);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [play, stop]);
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    return () => {
+      audio.close();
+      opener?.focus();
+    };
+  }, [audio]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const toggleMute = () => {
+    audio.muted = !muted;
+    if (!muted) audio.hush();
+    setMuted(!muted);
+  };
+  const switchLang = () => {
+    const next = lang === "en" ? "zh" : "en";
+    saveRoastLang(next);
+    setLang(next); // restarts the show, with the same verdict
+  };
+
+  const icon = (champion: string) => championIconUrl(champion, ddragonBase(version));
+  const finished = scene.kind === "finale" || scene.kind === "error";
+
+  return (
+    <div className={`roast roast--${lang}`} role="dialog" aria-modal="true" aria-label={win ? "Who got carried?" : "Who threw?"}>
+      <div className={`roast__stage${scene.kind === "worst" ? " roast__stage--shake" : ""}`} key={scene.kind}>
+        {scene.kind === "intro" && (
+          <>
+            {me && <div className="roast__bg" style={{ backgroundImage: art("splash", me.championName) }} />}
+            <div className="roast__shade" />
+            {me && (
+              <div className="roast__kda">
+                <small>{text.yourGame}</small>
+                {[me.kills, me.deaths, me.assists].map((n, i) => (
+                  <span key={i} style={{ animationDelay: `${0.35 + i * 0.28}s` }}>{i > 0 && "/"}{n}</span>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {(scene.kind === "cards" || scene.kind === "finale") && (
+          <div className="roast__cards">
+            {team.map((p, i) => {
+              const r = scene.kind === "finale" ? scene.roast : null;
+              const label = !r ? null
+                : p.championName === r.worst.champion ? { cls: "worst", text: r.win ? text.carried : text.threw }
+                : p.championName === r.feeder?.champion ? { cls: "feeder", text: text.fed }
+                : p.championName === r.tried.champion ? { cls: "tried", text: text.tried }
+                : null;
+              const on = scene.kind === "cards" && scene.lit === i;
+              return (
+                <div
+                  key={p.puuid || p.championName}
+                  className={`roast__card${on ? " is-on" : ""}${r ? " is-lit" : ""}${label ? ` is-${label.cls}` : ""}`}
+                  style={{ animationDelay: `${i * 0.07}s`, backgroundImage: art("loading", p.championName) }}
+                >
+                  {label && <span className={`roast__tag roast__tag--${label.cls}`}>{label.text}</span>}
+                  <b>{nameOf(p.championName)}</b>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {scene.kind === "worst" && (
+          <>
+            <div className="roast__bg roast__bg--slam" style={{ backgroundImage: art("splash", scene.roast.worst.champion) }} />
+            <div className="roast__shade roast__shade--red" />
+            <div className="roast__stamp">{scene.roast.win ? text.carried : text.threw}</div>
+            {scene.roast.worst.compare && <Bars pick={scene.roast.worst} icon={icon} label={text.stat[scene.roast.worst.compare.stat]} />}
+          </>
+        )}
+
+        {scene.kind === "feeder" && scene.roast.feeder && (
+          <Feeder pick={scene.roast.feeder} icon={icon} label={text.deaths} />
+        )}
+
+        {scene.kind === "tried" && (
+          <>
+            <div className="roast__bg" style={{ backgroundImage: art("splash", scene.roast.tried.champion) }} />
+            <div className="roast__shade roast__shade--gold" />
+            <Ring percent={scene.roast.tried.killParticipation} />
+            <div className="roast__stamp roast__stamp--gold">{text.tried}</div>
+          </>
+        )}
+      </div>
+
+      <p className={`roast__caption${finished ? " roast__caption--raised" : ""}`} aria-live="polite">{caption}</p>
+
+      {finished && (
+        <div className="roast__end">
+          <button className="roast__primary" onClick={() => void play()}>{text.again}</button>
+          <button onClick={onClose}>{text.back}</button>
+        </div>
+      )}
+      <div className="roast__controls">
+        <button onClick={switchLang} lang={lang === "en" ? "zh" : "en"}>{lang === "en" ? "中文" : "English"}</button>
+        <button onClick={toggleMute}>{muted ? text.unmute : text.mute}</button>
+        <button ref={closeRef} onClick={onClose}>{text.close}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Time between two deaths popping up in the feeder's scene. */
+const DEATH_MS = 300;
+
+/** The worst player's worst stat next to their lane opponent's. */
+function Bars({ pick, icon, label }: { pick: RoastPick; icon: (champion: string) => string; label: string }) {
+  const { opponent, mine, theirs } = pick.compare!;
+  const max = Math.max(mine, theirs, 1);
+  const rows = [{ champion: pick.champion, value: mine }, { champion: opponent, value: theirs }];
+  return (
+    <div className="roast__bars">
+      <p>{label}</p>
+      {rows.map(({ champion, value }, i) => (
+        <div key={i}>
+          <img src={icon(champion)} alt="" />
+          <i style={{ width: `${(value / max) * 72}%` }} />
+          {value >= 1000 ? `${(value / 1000).toFixed(1)}k` : value}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Every death pops up as a crossed-out portrait while the enemy who took most of them grows. */
+function Feeder({ pick, icon, label }: { pick: RoastPick; icon: (champion: string) => string; label: string }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (shown >= pick.deaths) return;
+    const timer = setTimeout(() => setShown(shown + 1), shown === 0 ? 500 : DEATH_MS);
+    return () => clearTimeout(timer);
+  }, [shown, pick.deaths]);
+  return (
+    <>
+      <div className="roast__bg roast__bg--gray" style={{ backgroundImage: art("splash", pick.champion) }} />
+      <div className="roast__shade roast__shade--red" />
+      <div className={`roast__deaths${pick.deaths > 10 ? " roast__deaths--many" : ""}`}>
+        {Array.from({ length: shown }, (_, i) => <div key={i}><img src={icon(pick.champion)} alt="" /></div>)}
+      </div>
+      <div className="roast__killer">
+        {pick.killer && (
+          <img src={icon(pick.killer)} alt="" style={{ transform: `scale(${0.55 + 0.5 * (shown / Math.max(1, pick.deaths))})` }} />
+        )}
+        <p>{label} ×{shown}</p>
+      </div>
+    </>
+  );
+}
+
+/** Kill participation as a ring that fills up. */
+function Ring({ percent }: { percent: number }) {
+  const length = 2 * Math.PI * 45;
+  return (
+    <svg className="roast__ring" viewBox="0 0 100 100" role="img" aria-label={`${percent}% kill participation`}>
+      <circle cx="50" cy="50" r="45" stroke="rgba(255,255,255,0.15)" />
+      <circle className="roast__ring-fill" cx="50" cy="50" r="45" transform="rotate(-90 50 50)"
+        strokeDasharray={`${(length * percent) / 100} ${length}`} />
+      <text x="50" y="58">{percent}%</text>
+    </svg>
+  );
+}

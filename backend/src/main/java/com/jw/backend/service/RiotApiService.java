@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 
@@ -208,6 +209,38 @@ public class RiotApiService {
 
         putCached(cacheKey, result, ttlMs);
         return result;
+    }
+
+    /** Leave this much of the Riot budget to people loading pages. */
+    private static final int TIMELINE_RESERVE_PERMITS = 15;
+    private static final long TIMELINE_WAIT_MS = 3_000;
+
+    /**
+     * Match-v5 timeline (minute by minute gold, every kill). Best effort: returns null when Riot's
+     * budget is nearly used up or the call fails. Not cached: it's about 1 MB, and what's made
+     * from it is stored.
+     */
+    public String tryGetMatchTimeline(String matchId, RiotRegion region) {
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            if (!riotRateLimiter.tryAcquire(TIMELINE_RESERVE_PERMITS, TIMELINE_WAIT_MS)) {
+                log.info("Skipped the timeline of match {}: Riot budget nearly used up", LogSanitizer.clean(matchId));
+                return null;
+            }
+            try {
+                return getClient("https://" + region.routing() + ".api.riotgames.com").get()
+                        .uri("/lol/match/v5/matches/{matchId}/timeline", matchId)
+                        .header("X-Riot-Token", apiKey)
+                        .retrieve()
+                        .body(String.class);
+            } catch (ResourceAccessException e) {
+                // A dropped connection: worth one more try
+                log.warn("Timeline lookup failed for match {}: {}", LogSanitizer.clean(matchId), e.getMessage());
+            } catch (Exception e) {
+                log.warn("Timeline lookup failed for match {}: {}", LogSanitizer.clean(matchId), e.getMessage());
+                return null;
+            }
+        }
+        return null;
     }
 
     static final long MATCH_DETAIL_TTL_MS = 24L * 60 * 60 * 1000;

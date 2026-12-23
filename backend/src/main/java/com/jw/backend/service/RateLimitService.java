@@ -43,6 +43,17 @@ public class RateLimitService {
     private LocalDate aiDay = LocalDate.now(ZoneOffset.UTC);
     private int aiCallsToday = 0;
 
+    private static final int ROAST_MAX_REQUESTS = 10;
+    private static final long ROAST_WINDOW_MS = 3_600_000;
+
+    // Cap on new "who threw?" verdicts per UTC day. That button is open to everyone, so this is
+    // what bounds its OpenAI cost; stored verdicts don't count.
+    @Value("${roast.daily-limit:100}")
+    private int roastDailyLimit = 100;
+    private LocalDate roastDay = LocalDate.now(ZoneOffset.UTC);
+    private int roastsToday = 0;
+
+    private final ConcurrentHashMap<String, List<Long>> roastLog = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, List<Long>> requestLog = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, List<Long>> aiRequestLog = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, List<Long>> feedbackLog = new ConcurrentHashMap<>();
@@ -112,6 +123,30 @@ public class RateLimitService {
         timestamps.add(now);
     }
 
+    /**
+     * Reserve one new AI verdict: at most 10 per IP per hour, and the daily cap across the site.
+     *
+     * @return false when a limit is reached; the caller then uses the rule-based verdict
+     */
+    public synchronized boolean tryReserveRoast(String clientIp) {
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        if (!today.equals(roastDay)) {
+            roastDay = today;
+            roastsToday = 0;
+        }
+        long now = System.currentTimeMillis();
+        List<Long> timestamps = roastLog.computeIfAbsent(clientIp, k -> new CopyOnWriteArrayList<>());
+        timestamps.removeIf(t -> t < now - ROAST_WINDOW_MS);
+        if (roastsToday >= roastDailyLimit || timestamps.size() >= ROAST_MAX_REQUESTS) return false;
+        roastsToday++;
+        timestamps.add(now);
+        return true;
+    }
+
+    void setRoastDailyLimit(int roastDailyLimit) {
+        this.roastDailyLimit = roastDailyLimit;
+    }
+
     /** Count one AI call against the site-wide daily cap. */
     private synchronized void reserveDailyAiCall() {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
@@ -133,7 +168,9 @@ public class RateLimitService {
         requestLog.clear();
         aiRequestLog.clear();
         feedbackLog.clear();
+        roastLog.clear();
         synchronized (this) {
+            roastsToday = 0;
             aiCallsToday = 0;
         }
     }
@@ -144,6 +181,7 @@ public class RateLimitService {
         evictFrom(requestLog, now - WINDOW_MS);
         evictFrom(aiRequestLog, now - AI_WINDOW_MS);
         evictFrom(feedbackLog, now - FEEDBACK_WINDOW_MS);
+        evictFrom(roastLog, now - ROAST_WINDOW_MS);
     }
 
     private void evictFrom(ConcurrentHashMap<String, List<Long>> log, long cutoff) {

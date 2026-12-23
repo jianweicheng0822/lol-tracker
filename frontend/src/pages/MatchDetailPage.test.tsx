@@ -38,6 +38,12 @@ vi.mock("../components/ScoreboardTable", () => ({
   ScoreboardSwipeHint: () => null,
 }));
 
+vi.mock("../components/RoastShow", () => ({
+  default: ({ puuid, onClose }: { puuid: string; onClose: () => void }) => (
+    <div role="dialog">Roasting {puuid || "the losers"}<button onClick={onClose}>Close</button></div>
+  ),
+}));
+
 import { fetchMatchDetail } from "../api";
 
 describe("MatchDetailPage", () => {
@@ -114,6 +120,24 @@ describe("MatchDetailPage", () => {
     await waitFor(() => {
       expect(screen.getByTestId("arena-scoreboard")).toBeInTheDocument();
     });
+  });
+
+  it("opens and closes the roast show for the player's team", async () => {
+    vi.mocked(fetchMatchDetail).mockResolvedValue(makeMatchDetail());
+    const user = userEvent.setup();
+    render(<MatchDetailPage />);
+    // They won, so nobody threw
+    await user.click(await screen.findByRole("button", { name: "Who got carried?" }));
+    expect(await screen.findByText(/Roasting p1/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("has no roast button for modes that can't be judged", async () => {
+    vi.mocked(fetchMatchDetail).mockResolvedValue(makeMatchDetail({ queueId: 1700 }));
+    render(<MatchDetailPage />);
+    await screen.findByTestId("arena-scoreboard");
+    expect(screen.queryByRole("button", { name: /Who/ })).not.toBeInTheDocument();
   });
 
   it("navigates back when Back button is clicked", async () => {

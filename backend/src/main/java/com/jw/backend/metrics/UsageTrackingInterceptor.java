@@ -57,6 +57,7 @@ public class UsageTrackingInterceptor implements HandlerInterceptor {
             return switch (path) {
                 case "/api/multi-search" -> "multi_search";
                 case "/api/analyze", "/api/analyze/stream" -> "ai_analysis";
+                case "/api/roast" -> "match_roast";
                 case "/api/auth/register" -> "signup";
                 case "/api/auth/login" -> "login";
                 case "/api/favorites" -> "favorite_add";
@@ -80,7 +81,7 @@ public class UsageTrackingInterceptor implements HandlerInterceptor {
 
     static String detailFor(String event, HttpServletRequest request) {
         return switch (event) {
-            case "player_view", "match_detail", "live_game", "leaderboard", "multi_search" ->
+            case "player_view", "match_detail", "match_roast", "live_game", "leaderboard", "multi_search" ->
                     request.getParameter("region");
             case "login_oauth" -> {
                 // /api/oauth2/{provider}/callback

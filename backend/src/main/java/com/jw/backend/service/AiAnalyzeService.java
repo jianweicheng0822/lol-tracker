@@ -30,11 +30,11 @@ import java.util.Map;
 public class AiAnalyzeService {
 
     private static final String OPENAI_URL = "https://api.openai.com/v1/chat/completions";
-    private static final String MODEL = "gpt-4o-mini";
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
     private static final int MAX_TOKENS = 1024;
 
     private final WebClient webClient;
+    private final String model;
     private final ObjectMapper objectMapper;
 
     /**
@@ -42,11 +42,14 @@ public class AiAnalyzeService {
      *
      * @param apiKey       OpenAI API key injected from application properties
      * @param objectMapper Jackson mapper for JSON serialization/deserialization
+     * @param model        OpenAI model id
      */
     public AiAnalyzeService(
             @Value("${openai.api-key}") String apiKey,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            @Value("${openai.model:gpt-6-luna}") String model
     ) {
+        this.model = model;
         this.objectMapper = objectMapper;
         this.webClient = WebClient.builder()
                 .baseUrl(OPENAI_URL)
@@ -65,10 +68,12 @@ public class AiAnalyzeService {
      */
     public Flux<String> analyzeStream(AiChatRequest request) {
         Map<String, Object> body = Map.of(
-                "model", MODEL,
+                "model", model,
                 "messages", buildOpenAiMessages(request),
                 "stream", true,
-                "max_tokens", MAX_TOKENS
+                // No reasoning: the first words should show up right away
+                "reasoning_effort", "none",
+                "max_completion_tokens", MAX_TOKENS
         );
 
         return webClient.post()
@@ -90,9 +95,10 @@ public class AiAnalyzeService {
      */
     public AiChatResponse analyze(AiChatRequest request) {
         Map<String, Object> body = Map.of(
-                "model", MODEL,
+                "model", model,
                 "messages", buildOpenAiMessages(request),
-                "max_tokens", MAX_TOKENS
+                "reasoning_effort", "none",
+                "max_completion_tokens", MAX_TOKENS
         );
 
         try {
@@ -106,11 +112,11 @@ public class AiAnalyzeService {
 
             JsonNode root = objectMapper.readTree(response);
             String reply = root.path("choices").path(0).path("message").path("content").asText();
-            String model = root.path("model").asText();
+            String usedModel = root.path("model").asText();
             int tokens = root.path("usage").path("total_tokens").asInt();
-            return new AiChatResponse(reply, model, tokens);
+            return new AiChatResponse(reply, usedModel, tokens);
         } catch (Exception e) {
-            return new AiChatResponse("Failed to get AI response. Please try again.", MODEL, 0);
+            return new AiChatResponse("Failed to get AI response. Please try again.", model, 0);
         }
     }
 

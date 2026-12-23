@@ -56,3 +56,16 @@ test("opening another player replaces the page instead of mixing the two", async
   await expect(page.getByRole("heading", { name: /Faker/ })).toHaveCount(0);
   await expect(page).toHaveTitle(/^Caps#EUW/);
 });
+
+test("the roast show plays to the end and closes", async ({ page }) => {
+  test.slow(); // the lines are timed so people can read them
+  await page.goto("/match/NA/NA1_100?puuid=p1");
+  await page.getByRole("button", { name: "Who got carried?" }).click();
+  const show = page.getByRole("dialog", { name: "Who got carried?" });
+  await expect(show.getByText(/Garen spun in circles/)).toBeVisible({ timeout: 30_000 });
+  await expect(show.getByRole("button", { name: "Play again" })).toBeVisible({ timeout: 30_000 });
+  await expect(show.getByText("Got carried")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(show).toHaveCount(0);
+  await expect(page.getByText("Enemy1")).toBeVisible();
+});

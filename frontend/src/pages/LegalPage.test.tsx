@@ -29,6 +29,7 @@ describe("Legal pages", () => {
     renderAt("/privacy");
     expect(screen.getByRole("heading", { level: 1, name: "Privacy Policy" })).toBeInTheDocument();
     expect(screen.getByText(/never store your raw IP address/)).toBeInTheDocument();
+    expect(screen.getByText(/Player\s+names, Riot IDs and account ids are not sent/)).toBeInTheDocument();
     const mail = screen.getAllByRole("link", { name: "jianweisde@gmail.com" });
     expect(mail[0]).toHaveAttribute("href", "mailto:jianweisde@gmail.com");
   });

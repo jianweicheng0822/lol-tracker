@@ -674,28 +674,28 @@ export async function analyzeMatchStream(
 
   const decoder = new TextDecoder();
   let full = "";
+  let buffer = "";
 
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    buffer += (done ? "\n\n" : decoder.decode(value, { stream: true })).replaceAll("\r", "");
 
-    const chunk = decoder.decode(value, { stream: true });
-    for (const line of chunk.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed === "data:") continue;
-
-      let content = trimmed.startsWith("data:") ? trimmed.slice(5) : trimmed;
-
-      // Spring SSE may serialize Flux<String> values as JSON strings
-      if (content.startsWith('"') && content.endsWith('"')) {
-        try { content = JSON.parse(content); } catch { /* use as-is */ }
-      }
-
-      if (content) {
-        full += content;
-        onToken(content);
+    // Events end with a blank line; the last piece may still be incomplete
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      // One space after "data:" belongs to the format; several data lines mean line breaks in the text
+      const token = event
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /, ""))
+        .join("\n");
+      if (token) {
+        full += token;
+        onToken(token);
       }
     }
+    if (done) break;
   }
 
   return full;

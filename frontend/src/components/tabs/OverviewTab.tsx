@@ -95,7 +95,7 @@ export default function OverviewTab({
             onLoadMore={onLoadMore}
             isLoadingMore={isLoadingMore}
             hasMore={hasMore}
-            tier={tier}
+            aiUnlocked={isAdmin || tier === 1}
             showPro={showPro}
             onShowUpgrade={() => setShowUpgradeModal(true)}
           />

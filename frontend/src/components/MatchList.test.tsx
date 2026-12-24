@@ -142,25 +142,25 @@ describe("MatchList", () => {
     expect(handler).toHaveBeenCalledOnce();
   });
 
-  it("shows AI button only for tier 1", () => {
+  it("unlocks the AI button for those who may use it", () => {
     render(
       <MatchList
         matches={[makeMatchSummary()]}
         region="NA"
         puuid="test"
-        tier={1}
+        aiUnlocked
       />,
     );
     expect(screen.getByTitle("Analyze with AI")).toBeInTheDocument();
   });
 
-  it("hides AI button for tier 0", () => {
+  it("locks the AI button for everyone else", () => {
     render(
       <MatchList
         matches={[makeMatchSummary()]}
         region="NA"
         puuid="test"
-        tier={0}
+        aiUnlocked={false}
       />,
     );
     expect(screen.queryByTitle("Analyze with AI")).not.toBeInTheDocument();
@@ -172,7 +172,7 @@ describe("MatchList", () => {
         matches={[makeMatchSummary()]}
         region="NA"
         puuid="test"
-        tier={0}
+        aiUnlocked={false}
         showPro={false}
       />,
     );

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  analyzeMatchStream,
   fetchLiveGame,
   setAuthToken, getAuthToken, login, register, readErrorMessage,
   fetchAccount, fetchAccountByPuuid, fetchMatchSummaries, fetchStats,
@@ -539,5 +540,31 @@ describe("fetchLiveGame", () => {
     expect(await fetchLiveGame("p1", "NA")).toBeNull();
     mockFetch.mockResolvedValue({ ok: false, status: 404 });
     expect(await fetchLiveGame("p1", "NA")).toBeNull();
+  });
+});
+
+describe("analyzeMatchStream", () => {
+  function streamOf(bytes: Uint8Array[]) {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      body: new ReadableStream({
+        start(controller) {
+          bytes.forEach((b) => controller.enqueue(b));
+          controller.close();
+        },
+      }),
+    });
+    return analyzeMatchStream({} as Parameters<typeof analyzeMatchStream>[0], [], () => {});
+  }
+  // What the server sends for "这局 Yone dies a lot", an empty line, then "- 2.1k"
+  const sse = "data: \n\ndata: 这\n\ndata: 局\n\ndata:  Y\n\ndata: one\n\ndata:  dies a lot\n\ndata: \ndata: \ndata: \n\ndata: -\n\ndata:  2.1k\n\n";
+  const text = "这局 Yone dies a lot\n\n- 2.1k";
+
+  it("joins tokens without adding spaces or losing line breaks", async () => {
+    expect(await streamOf([new TextEncoder().encode(sse)])).toBe(text);
+  });
+
+  it("reads the same text when the network splits it anywhere", async () => {
+    expect(await streamOf([...new TextEncoder().encode(sse)].map((b) => new Uint8Array([b])))).toBe(text);
   });
 });

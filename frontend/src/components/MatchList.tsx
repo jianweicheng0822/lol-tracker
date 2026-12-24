@@ -39,7 +39,8 @@ type MatchListProps = {
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
   hasMore?: boolean;
-  tier?: number;
+  /** Whether the viewer may use the AI chat; otherwise its button is locked. */
+  aiUnlocked?: boolean;
   /** Show the AI analysis button (while PRO is in testing, only admins and subscribers see it). */
   showPro?: boolean;
   onShowUpgrade?: () => void;
@@ -423,7 +424,7 @@ function InlineScoreboard({
   );
 }
 
-export default function MatchList({ matches, region, puuid, onLoadMore, isLoadingMore, hasMore, tier = 0, showPro = true, onShowUpgrade }: MatchListProps) {
+export default function MatchList({ matches, region, puuid, onLoadMore, isLoadingMore, hasMore, aiUnlocked = false, showPro = true, onShowUpgrade }: MatchListProps) {
   const ddVersion = useDdragonVersion();
   const imgBase = ddragonBase(ddVersion);
   const hasArena = matches.some((m) => isArenaQueue(m.queueId));
@@ -702,13 +703,13 @@ export default function MatchList({ matches, region, puuid, onLoadMore, isLoadin
                       <AiButton
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (tier === 1) {
+                          if (aiUnlocked) {
                             setAiMatch(m);
                           } else if (onShowUpgrade) {
                             onShowUpgrade();
                           }
                         }}
-                        locked={tier !== 1}
+                        locked={!aiUnlocked}
                       />
                     )}
                     <ChevronButton

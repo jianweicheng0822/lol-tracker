@@ -8,6 +8,7 @@ package com.jw.backend;
 import com.jw.backend.dto.AiChatRequest;
 import com.jw.backend.dto.AiChatResponse;
 import com.jw.backend.service.AiAnalyzeService;
+import com.jw.backend.service.FeedbackService;
 import com.jw.backend.service.RateLimitService;
 import com.jw.backend.service.SubscriptionService;
 import org.springframework.http.HttpStatus;
@@ -20,7 +21,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.security.Principal;
 
 /**
- * Provide AI-driven analysis of match data for PRO-tier subscribers.
+ * Provide AI-driven analysis of match data for PRO-tier subscribers and admins.
  *
  * <p>Both synchronous and Server-Sent Event streaming endpoints are available.
  * Access is gated behind the subscription service to enforce tier restrictions.</p>
@@ -32,6 +33,7 @@ public class AiAnalyzeController {
     private final AiAnalyzeService aiAnalyzeService;
     private final SubscriptionService subscriptionService;
     private final RateLimitService rateLimitService;
+    private final FeedbackService feedbackService;
 
     /**
      * Construct the controller with required service dependencies.
@@ -39,12 +41,19 @@ public class AiAnalyzeController {
      * @param aiAnalyzeService    service responsible for AI inference logic
      * @param subscriptionService service that validates subscription tier access
      * @param rateLimitService    service for enforcing per-user AI rate limits
+     * @param feedbackService     service that knows who the admins are
      */
     public AiAnalyzeController(AiAnalyzeService aiAnalyzeService, SubscriptionService subscriptionService,
-                                RateLimitService rateLimitService) {
+                                RateLimitService rateLimitService, FeedbackService feedbackService) {
         this.aiAnalyzeService = aiAnalyzeService;
         this.subscriptionService = subscriptionService;
         this.rateLimitService = rateLimitService;
+        this.feedbackService = feedbackService;
+    }
+
+    /** PRO is still in testing, so admins can use the chat without subscribing. */
+    private boolean mayUseAi(String username) {
+        return feedbackService.isAdmin(username) || subscriptionService.hasAiAccess(username);
     }
 
     /**
@@ -58,7 +67,7 @@ public class AiAnalyzeController {
     public ResponseEntity<AiChatResponse> analyze(@RequestBody AiChatRequest request, Principal principal,
                                                     HttpServletRequest httpRequest) {
         String username = principal != null ? principal.getName() : null;
-        if (!subscriptionService.hasAiAccess(username)) {
+        if (!mayUseAi(username)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         if (request.validationError() != null) {
@@ -84,7 +93,7 @@ public class AiAnalyzeController {
     public Flux<String> analyzeStream(@RequestBody AiChatRequest request, Principal principal,
                                        HttpServletRequest httpRequest) {
         String username = principal != null ? principal.getName() : null;
-        if (!subscriptionService.hasAiAccess(username)) {
+        if (!mayUseAi(username)) {
             return Flux.just("[Error: AI analysis requires PRO subscription]");
         }
         String error = request.validationError();

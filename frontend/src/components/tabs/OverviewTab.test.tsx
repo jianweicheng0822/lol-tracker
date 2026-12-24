@@ -18,8 +18,8 @@ vi.mock("../sidebar/OverviewSidebar", () => ({
 }));
 
 vi.mock("../MatchList", () => ({
-  default: ({ onShowUpgrade }: { onShowUpgrade?: () => void }) => (
-    <div data-testid="match-list">
+  default: ({ onShowUpgrade, aiUnlocked }: { onShowUpgrade?: () => void; aiUnlocked?: boolean }) => (
+    <div data-testid="match-list" data-ai-unlocked={String(aiUnlocked)}>
       {onShowUpgrade && <button data-testid="show-upgrade" onClick={onShowUpgrade}>Upgrade</button>}
     </div>
   ),
@@ -99,6 +99,15 @@ describe("OverviewTab", () => {
     vi.mocked(useIsAdmin).mockReturnValue(false);
     render(<OverviewTab {...defaultProps} tier={0} />);
     expect(screen.queryByText(/Unlock AI match coaching/)).not.toBeInTheDocument();
+  });
+
+  it("unlocks the AI chat for admins without PRO, but not for other free accounts", () => {
+    const { rerender } = render(<OverviewTab {...defaultProps} tier={0} />);
+    expect(screen.getByTestId("match-list")).toHaveAttribute("data-ai-unlocked", "true");
+
+    vi.mocked(useIsAdmin).mockReturnValue(false);
+    rerender(<OverviewTab {...defaultProps} tier={0} />);
+    expect(screen.getByTestId("match-list")).toHaveAttribute("data-ai-unlocked", "false");
   });
 
   it("shows 'See Plans' button when tier 0", () => {

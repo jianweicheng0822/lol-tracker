@@ -8,6 +8,7 @@ package com.jw.backend;
 import com.jw.backend.dto.AiChatResponse;
 import com.jw.backend.security.JwtUtil;
 import com.jw.backend.service.AiAnalyzeService;
+import com.jw.backend.service.FeedbackService;
 import com.jw.backend.service.RateLimitService;
 import com.jw.backend.service.SubscriptionService;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,9 @@ class AiAnalyzeControllerTest {
     @MockitoBean
     private RateLimitService rateLimitService;
 
+    @MockitoBean
+    private FeedbackService feedbackService;
+
     private static final String VALID_REQUEST = """
         {
             "matchData": {
@@ -73,6 +77,26 @@ class AiAnalyzeControllerTest {
                 .content(VALID_REQUEST))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.reply").value("Great game!"));
+    }
+
+    /** Verify that an admin can use the analysis without PRO, on both endpoints. */
+    @Test
+    void analyze_whenAdminWithoutPro_isAllowed() throws Exception {
+        when(feedbackService.isAdmin("boss")).thenReturn(true);
+        when(aiAnalyzeService.analyze(any())).thenReturn(new AiChatResponse("Great game!", "gpt-6-luna", 100));
+        when(aiAnalyzeService.analyzeStream(any())).thenReturn(Flux.just("Great"));
+
+        mockMvc.perform(post("/api/analyze").principal(() -> "boss")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_REQUEST))
+            .andExpect(status().isOk());
+        mockMvc.perform(post("/api/analyze/stream").principal(() -> "boss")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(VALID_REQUEST))
+            .andExpect(status().isOk());
+
+        verify(aiAnalyzeService).analyze(any());
+        verify(aiAnalyzeService).analyzeStream(any());
     }
 
     /** Verify that a free-tier user is denied access with HTTP 403. */

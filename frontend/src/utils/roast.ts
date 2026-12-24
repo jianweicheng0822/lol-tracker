@@ -16,6 +16,8 @@ export type RoastPick = {
   assists: number;
   killParticipation: number;
   line: Line;
+  /** What the case report says about them; null when nobody wrote one. */
+  charge: Line | null;
   compare: { stat: "damage" | "gold" | "deaths"; opponent: string; mine: number; theirs: number } | null;
   /** Every death in order; only filled for the feeder, and empty when Riot had no timeline. */
   deathLog: RoastDeath[];
@@ -42,6 +44,8 @@ export type Roast = {
   feeder: RoastPick | null;
   tried: RoastPick;
   outro: Line;
+  /** The number the outro is about; null in older verdicts. */
+  evidence: { label: Line; value: string } | null;
   /** What the AI looked up, e.g. "compare_lane:Ahri". */
   steps: string[];
 };
@@ -107,16 +111,20 @@ export function deathPins(deaths: RoastDeath[]): { left: number; top: number }[]
 
 export const ROAST_TEXT = {
   en: {
-    threw: "Threw the game", carried: "Got carried", fed: "Fed", tried: "Tried their best", deaths: "deaths", solo: "Solo kill", executed: "Executed",
+    threw: "Threw the game", carried: "Got carried", tried: "Tried their best", deaths: "deaths", solo: "Solo kill", executed: "Executed",
     you: "You", moreLanguages: "More languages in development", close: "Close", again: "Play again", back: "Back to match", mute: "Mute", unmute: "Unmute",
     itsYou: "It was you! ", stat: { damage: "Damage", gold: "Gold", deaths: "Deaths" },
+    record: (kda: string, percent: number) => `${kda}, in on ${percent}% of the kills`,
+    report: "Case report", evidence: "Key evidence", kills: "Kills", closed: "Closed", guilty: "Guilty", accomplice: "Accomplice", released: "Released",
     loading: "The AI is going through the evidence...",
     failed: "The judge is out for lunch. Please try again in a minute.",
   },
   zh: {
-    threw: "最坑", carried: "躺赢", fed: "送人头", tried: "尽力了", deaths: "阵亡", solo: "单杀", executed: "被处决",
+    threw: "最坑", carried: "躺赢", tried: "尽力了", deaths: "阵亡", solo: "单杀", executed: "被处决",
     you: "你", moreLanguages: "其他语言正在开发中", close: "关闭", again: "再来一遍", back: "回到战绩", mute: "静音", unmute: "开声音",
     itsYou: "就是你！", stat: { damage: "伤害", gold: "经济", deaths: "死亡" },
+    record: (kda: string, percent: number) => `${kda}，${percent}%的人头有份`,
+    report: "破案报告", evidence: "关键证据", kills: "人头比", closed: "结案", guilty: "主犯", accomplice: "从犯", released: "无罪释放",
     loading: "AI 正在翻这局的证据……",
     failed: "法官吃饭去了，过一分钟再试。",
   },
@@ -136,6 +144,12 @@ export function introLines(lang: RoastLang, viewerPlayed: boolean, minutes: numb
     `${minutes} minutes. ${win ? "A win." : "A loss."}`,
     win ? "Whoever got carried, step forward." : "Whoever threw this, step forward.",
   ];
+}
+
+/** What the closing report calls this game. */
+export function caseName(lang: RoastLang, minutes: number, win: boolean): string {
+  if (lang === "zh") return `${minutes} 分钟 · ${win ? "集体躺赢案" : "水晶死亡案"}`;
+  return `${minutes} minutes · ${win ? "The free ride" : "Death of a Nexus"}`;
 }
 
 /** The heading above the lineup. */

@@ -45,7 +45,7 @@ class RoastServiceTest {
     void setUp() {
         service = new RoastService(riot, agent, repository, limits, MAPPER);
         RoastDto rules = new RuleVerdict(facts(), 100).toDto();
-        fromAi = new RoastDto(MATCH_ID, 100, false, "ai", rules.worst(), rules.feeder(), rules.tried(), rules.outro(), rules.steps());
+        fromAi = new RoastDto(MATCH_ID, 100, false, "ai", rules.worst(), rules.feeder(), rules.tried(), rules.outro(), rules.evidence(), rules.steps());
         when(riot.getMatchDetail(MATCH_ID, RiotRegion.NA)).thenReturn(detailJson(420, 1560));
         when(riot.tryGetMatchTimeline(MATCH_ID, RiotRegion.NA)).thenReturn(timelineJson());
         when(limits.tryReserveRoast(anyString())).thenReturn(true);

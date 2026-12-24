@@ -30,7 +30,7 @@ const LEADERBOARD: LeaderboardEntry[] = Array.from({ length: 120 }, (_, i) => ({
 }));
 
 const roastPick = (champion: string, en: string) => ({
-  champion, kills: 1, deaths: 9, assists: 2, killParticipation: 40, compare: null, deathLog: [], line: { en, zh: en },
+  champion, kills: 1, deaths: 9, assists: 2, killParticipation: 40, compare: null, deathLog: [], line: { en, zh: en }, charge: null,
 });
 
 /** Verdict on the fixture match's winning team. */
@@ -39,6 +39,7 @@ const ROAST: Roast = {
   worst: roastPick("Garen", "{Garen} spun in circles."),
   tried: roastPick("Jinx", "{Jinx} did the rest."),
   outro: { en: "Say thank you.", zh: "说谢谢。" },
+  evidence: { label: { en: "Towers", zh: "推塔比" }, value: "9:2" },
   steps: ["compare_lane:Garen"],
 };
 

@@ -15,6 +15,7 @@ class RuleVerdictTest {
     void blamesTheLanerWhoWasFarBehind_notTheSupportWithTheMostDeaths() {
         RoastDto roast = new RuleVerdict(facts(), 100).toDto();
         assertEquals("Ahri", roast.worst().champion());
+        assertEquals("0:8", roast.evidence().value()); // the towers, like the outro
         assertEquals("Alistar", roast.feeder().champion());
         assertEquals("Graves", roast.tried().champion());
         assertEquals("rules", roast.source());
@@ -38,9 +39,11 @@ class RuleVerdictTest {
     void readsVerdictsStoredBeforeDeathsWereIncluded() {
         JsonNode old = RoastTestData.MAPPER.valueToTree(new RuleVerdict(facts(), 100).toDto());
         ((ObjectNode) old.get("feeder")).put("killer", "Vayne").remove("deathLog");
+        ((ObjectNode) old).remove("evidence");
         RoastDto roast = RoastTestData.MAPPER.readValue(old.toString(), RoastDto.class);
         assertEquals("Alistar", roast.feeder().champion());
         assertTrue(roast.feeder().deathLog().isEmpty());
+        assertNull(roast.evidence());
     }
 
     @Test

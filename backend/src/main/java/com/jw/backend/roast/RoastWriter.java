@@ -20,8 +20,8 @@ public class RoastWriter {
 
     private static final Logger log = LoggerFactory.getLogger(RoastWriter.class);
 
-    /** Lines take about 600 tokens; this bounds the price of a call that rambles. */
-    private static final int MAX_OUTPUT_TOKENS = 2_000;
+    /** Lines take about 800 tokens; this bounds the price of a call that rambles. */
+    private static final int MAX_OUTPUT_TOKENS = 2_500;
 
     /**
      * Examples in the style the site's owner picked. Each match is shown one set: the model leans
@@ -52,6 +52,18 @@ public class RoastWriter {
             You are the announcer of a comedy show about League of Legends. The verdict on one team is already in: \
             worst dragged the team down (or got carried, after a win), feeder died the most, tried did their job best. \
             Write the lines that roast them out loud.
+
+            THE CASE REPORT
+            The show opens with the team as suspects in a police lineup and ends with a case report on screen. For it, write:
+            - worst_charge, feeder_charge and tried_charge: what the report says about each. worst is the culprit, feeder the \
+            accomplice, tried is found innocent and released. Written like a deadpan police note, not spoken to the player, \
+            without their name: under 9 words in en, under 16 characters in zh, no full stop at the end. Name 1 concrete thing \
+            from this game, for example "Solo killed in the river by a support" / "在河道被对面辅助单杀", or for tried \
+            "31 control wards, saw it all coming" / "买了31个真眼，没用上". Prefer a fact the spoken line didn't use. For worst and feeder it must be \
+            something that went wrong, never something good like buying wards. The report already shows the words culprit, \
+            accomplice and released, so don't write them (no 无罪释放).
+            - evidence: the number your outro is about. value is only the number, with this team first when it is a \
+            comparison (38:29); label says what it counts in 1 to 4 words ("Kills" / "人头比", "Minutes spent dead" / "全队躺了几分钟").
 
             THE LINES
             - You are the friend in the voice chat who teases everyone after the game. Talk straight to the player as \
@@ -157,6 +169,7 @@ public class RoastWriter {
     private Map<String, Object> request(List<Object> input) {
         Map<String, Object> text = Map.of("type", "string");
         Map<String, Object> line = RoastAgent.object(List.of("en", "zh"), text, text);
+        Map<String, Object> evidence = RoastAgent.object(List.of("label", "value"), line, text);
         // Ideas come first so the model drafts before it commits; only the final lines are used
         Map<String, Object> ideas = Map.of("type", "array", "items", text);
         Map<String, Object> request = new LinkedHashMap<>();
@@ -167,12 +180,16 @@ public class RoastWriter {
         request.put("max_output_tokens", MAX_OUTPUT_TOKENS);
         request.put("store", false);
         request.put("text", Map.of("format", Map.of("type", "json_schema", "name", "lines", "strict", true, "schema",
-                RoastAgent.object(List.of("ideas", "worst", "feeder", "tried", "outro"), ideas, line, line, line, line))));
+                RoastAgent.object(List.of("ideas", "worst", "feeder", "tried", "outro", "worst_charge", "feeder_charge", "tried_charge", "evidence"),
+                        ideas, line, line, line, line, line, line, line, evidence))));
         return request;
     }
 
     private static Lines parse(JsonNode v, MatchFacts facts) {
-        return new Lines(line(v.path("worst"), facts), line(v.path("feeder"), facts), line(v.path("tried"), facts), line(v.path("outro"), facts));
+        return new Lines(line(v.path("worst"), facts), line(v.path("feeder"), facts), line(v.path("tried"), facts), line(v.path("outro"), facts),
+                line(v.path("worst_charge"), facts), line(v.path("feeder_charge"), facts), line(v.path("tried_charge"), facts),
+                new RoastDto.Evidence(line(v.path("evidence").path("label"), facts),
+                        v.path("evidence").path("value").asText("").replaceAll("\\s", "").replace('：', ':')));
     }
 
     private static RoastDto.Line line(JsonNode l, MatchFacts facts) {

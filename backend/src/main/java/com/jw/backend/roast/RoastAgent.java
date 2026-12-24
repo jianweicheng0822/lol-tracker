@@ -206,10 +206,10 @@ public class RoastAgent {
         MatchFacts.Player feeder = facts.onTeam(teamId, v.feeder().champion()).orElseThrow();
         MatchFacts.Player tried = facts.onTeam(teamId, v.tried().champion()).orElseThrow();
         return new RoastDto(facts.matchId(), teamId, worst.win(), "ai",
-                RuleVerdict.pick(facts, worst, lines.worst(), true, false),
+                RuleVerdict.pick(facts, worst, lines.worst(), lines.worstCharge(), true, false),
                 feeder.deaths() < RuleVerdict.MIN_FEEDER_DEATHS ? null
-                        : RuleVerdict.pick(facts, feeder, lines.feeder(), false, true),
-                RuleVerdict.pick(facts, tried, lines.tried(), false, false),
-                lines.outro(), List.copyOf(steps));
+                        : RuleVerdict.pick(facts, feeder, lines.feeder(), lines.feederCharge(), false, true),
+                RuleVerdict.pick(facts, tried, lines.tried(), lines.triedCharge(), false, false),
+                lines.outro(), lines.evidence(), List.copyOf(steps));
     }
 }

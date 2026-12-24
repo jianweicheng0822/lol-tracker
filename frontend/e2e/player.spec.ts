@@ -65,7 +65,7 @@ test("the roast show plays to the end and closes", async ({ page }) => {
   const show = page.getByRole("dialog", { name: "Who got carried?" });
   await expect(show.getByText(/Garen spun in circles/)).toBeVisible({ timeout: 30_000 });
   await expect(show.getByRole("button", { name: "Play again" })).toBeVisible({ timeout: 30_000 });
-  await expect(show.getByText("Got carried")).toBeVisible();
+  await expect(show.getByText("Guilty")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(show).toHaveCount(0);
   await expect(page.getByText("Enemy1")).toBeVisible();

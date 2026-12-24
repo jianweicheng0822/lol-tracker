@@ -57,7 +57,9 @@ class RoastAgentTest {
 
     private static Map<String, Object> lines(String worstLine) {
         return message(Map.of("worst", line(worstLine), "feeder", line("{Alistar}, 11 deaths."), "tried", line("{Graves}! 7 kills."),
-                "outro", Map.of("en", "0 to 8 in towers. Thanks Katarina. And {Zac. And {Ahri}.", "zh", "塔0比8。谢谢Katarina。")));
+                "outro", Map.of("en", "0 to 8 in towers. Thanks Katarina. And {Zac. And {Ahri}.", "zh", "塔0比8。谢谢Katarina。"),
+                "worst_charge", line("9 deaths"), "feeder_charge", line("11 deaths"), "tried_charge", line("7 kills, no help"),
+                "evidence", Map.of("label", line("Towers"), "value", "0 : 8")));
     }
 
     private static Map<String, Object> line(String text) {
@@ -81,6 +83,8 @@ class RoastAgentTest {
         assertEquals(30, result.outputTokens());
         assertEquals(List.of("test-model", "test-model", "writer-model"), model.requests.stream().map(r -> r.path("model").asText("")).toList());
         // Plain champion names become placeholders, so the page can translate them
+        assertEquals("0:8", result.roast().evidence().value());
+        assertEquals("9 deaths", result.roast().worst().charge().en());
         assertEquals("0 to 8 in towers. Thanks {Katarina}. And {Zac}. And {Ahri}.", result.roast().outro().en());
 
         assertEquals("required", model.requests.get(0).path("tool_choice").asText(""));

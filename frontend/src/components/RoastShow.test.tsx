@@ -17,13 +17,13 @@ vi.mock("../utils/champion", () => ({
 import { fetchRoast } from "../api";
 
 const pick = (champion: string, line: string, extra: Partial<RoastPick> = {}): RoastPick => ({
-  champion, kills: 1, deaths: 9, assists: 2, killParticipation: 60, compare: null, deathLog: [],
+  champion, kills: 1, deaths: 9, assists: 2, killParticipation: 60, compare: null, deathLog: [], charge: null,
   line: { en: line, zh: `${line}（中文）` }, ...extra,
 });
 
 const ROAST: Roast = {
   matchId: "NA1_1", teamId: 100, win: true, source: "ai",
-  worst: pick("Garen", "{Garen} spun in circles.", { compare: { stat: "damage", opponent: "Darius", mine: 9000, theirs: 20000 } }),
+  worst: pick("Garen", "{Garen} spun in circles.", { charge: { en: "Lost to a minion", zh: "输给了小兵" }, compare: { stat: "damage", opponent: "Darius", mine: 9000, theirs: 20000 } }),
   feeder: pick("Jinx", "{Jinx} died a lot.", {
     deaths: 3,
     deathLog: [
@@ -34,6 +34,7 @@ const ROAST: Roast = {
   }),
   tried: pick("Thresh", "{Thresh} did everything."),
   outro: { en: "Ban {Garen}.", zh: "禁了{Garen}。" },
+  evidence: { label: { en: "Towers", zh: "推塔比" }, value: "3:9" },
   steps: ["compare_lane:Garen", "get_deaths:Garen"],
 };
 
@@ -85,7 +86,12 @@ describe("RoastShow", () => {
     await runUntil("Ban Garen.");
     await run(20_000);
     expect(screen.getByText("Ban Garen.")).toBeInTheDocument(); // the last joke stays up
-    expect(screen.getByText("Tried their best")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Case report/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "GuiltyGarenLost to a minion", "AccompliceJinx1/3/2, in on 60% of the kills", "ReleasedThresh1/9/2, in on 60% of the kills",
+    ]);
+    expect(screen.getByText("3:9")).toBeInTheDocument();
+    expect(screen.getByText("Closed")).toBeInTheDocument();
     expect(fetchRoast).toHaveBeenCalledExactlyOnceWith("NA1_1234567890", "NA", "p1");
   });
 
@@ -105,7 +111,16 @@ describe("RoastShow", () => {
     show();
     await runUntil("Thresh did everything.");
     await runUntil("Ban Garen.");
-    expect(screen.queryByText("Fed")).not.toBeInTheDocument();
+    expect(screen.queryByText("Accomplice")).not.toBeInTheDocument();
+  });
+
+  it("shows the kill score when an older verdict has no evidence", async () => {
+    vi.mocked(fetchRoast).mockResolvedValue({ ...ROAST, evidence: null });
+    show();
+    await runUntil("Ban Garen.");
+    expect(screen.queryByText("Closed")).not.toBeInTheDocument(); // stamped after the last joke
+    await runUntil("Closed");
+    expect(screen.getByText("Kills")).toBeInTheDocument();
   });
 
   it("keeps the drum roll going until the verdict is in", async () => {

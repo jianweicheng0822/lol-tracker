@@ -1,5 +1,6 @@
 package com.jw.backend.roast;
 
+import com.jw.backend.roast.RoastDto.Evidence;
 import com.jw.backend.roast.RoastDto.Line;
 import com.jw.backend.roast.VerdictCheck.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,8 @@ import static com.jw.backend.roast.RoastTestData.facts;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VerdictCheckTest {
+
+    private static final Line NOTE = new Line("Seen near the river", "在河道附近出没");
 
     private final MatchFacts facts = facts();
     private final FactBook book = new FactBook();
@@ -49,8 +52,19 @@ class VerdictCheckTest {
         Picks picks = new Picks(worst.pick(), feeder.pick(), tried.pick());
         List<String> problems = new ArrayList<>(VerdictCheck.pickProblems(picks, facts, 100, book, new RuleVerdict(facts, 100)));
         // The writer only gets picks that passed
-        if (problems.isEmpty()) problems.addAll(VerdictCheck.lineProblems(new Lines(worst.line(), feeder.line(), tried.line(), outro), picks, facts, 100, book));
+        if (problems.isEmpty()) problems.addAll(VerdictCheck.lineProblems(lines(worst.line(), feeder.line(), tried.line(), outro), picks, facts, 100, book));
         return problems;
+    }
+
+    /** Lines with a case report that has nothing wrong with it. */
+    private static Lines lines(Line worst, Line feeder, Line tried, Line outro) {
+        return new Lines(worst, feeder, tried, outro, NOTE, NOTE, NOTE, new Evidence(new Line("Towers", "推塔比"), "0:8"));
+    }
+
+    private List<String> checkReport(Line worstCharge, Evidence evidence) {
+        Picks picks = new Picks(worst().pick(), feeder().pick(), tried().pick());
+        return VerdictCheck.lineProblems(new Lines(worst().line(), feeder().line(), tried().line(), new Line("Towers: 0 to 8.", "塔0比8。"),
+                worstCharge, NOTE, NOTE, evidence), picks, facts, 100, book);
     }
 
     private List<String> checkWorstLine(String en, String zh) {
@@ -131,7 +145,17 @@ class VerdictCheckTest {
         assertProblem(checkWorstLine("{Ahri} got a penta kill.", "{Ahri}！"), "penta kill that isn't in the facts");
         assertProblem(checkWorstLine("{Ahri}!", "{Ahri}拿了四杀。"), "quadra kill that isn't in the facts");
         // Katarina's quadra is one of the team's closing facts
-        assertEquals(List.of(), check(worst(), feeder(), tried(), new Line("0 towers and a quadra kill for {Katarina}.", "塔0比8，{Katarina}还拿了四杀。")));
+        assertEquals(List.of(), check(worst(), feeder(), tried(), new Line("0 to 8 in towers and a quadra kill for {Katarina}.", "塔0比8，{Katarina}还拿了四杀。")));
+    }
+
+    @Test
+    void theCaseReportIsCheckedToo() {
+        Evidence towers = new Evidence(new Line("Towers", "推塔比"), "0:8");
+        assertEquals(List.of(), checkReport(new Line("Died 9 times", "死了9次"), towers));
+        assertProblem(checkReport(new Line("Died 12 times", "死了12次"), towers), "says 12 deaths, but Ahri had 9");
+        assertProblem(checkReport(new Line("x".repeat(80), "在河道附近"), towers), "worst_charge is too long");
+        assertProblem(checkReport(NOTE, new Evidence(towers.label(), "3:8")), "has to be the number in the outro");
+        assertProblem(checkReport(NOTE, new Evidence(towers.label(), "zero")), "just a number");
     }
 
     @Test

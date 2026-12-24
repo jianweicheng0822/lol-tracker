@@ -10,7 +10,7 @@ import type { MatchDetail } from "../types";
 import { championIconUrl, ddragonBase, useDdragonVersion } from "../utils/ddragon";
 import { championDisplayName, useChampionNames } from "../utils/champion";
 import {
-  deathPauseMs, deathPins, fillChampions, introLines, lineupTitle, ROAST_TEXT, savedRoastLang, saveRoastLang,
+  caseName, deathPauseMs, deathPins, fillChampions, introLines, lineupTitle, ROAST_TEXT, savedRoastLang, saveRoastLang,
   type Roast, type RoastDeath, type RoastLang, type RoastPick,
 } from "../utils/roast";
 import { ZH_NICKNAMES } from "../utils/championNicknames";
@@ -29,7 +29,9 @@ type Props = {
 type Scene =
   /** The team lined up as suspects; `lit` is who the light is on, or -1 while they walk in. */
   | { kind: "lineup"; lit: number }
-  | { kind: "worst" | "tried" | "finale"; roast: Roast }
+  | { kind: "worst" | "tried"; roast: Roast }
+  /** The case report; `closed` once it has been stamped. */
+  | { kind: "finale"; roast: Roast; closed: boolean }
   /** `shown` counts the deaths revealed so far. */
   | { kind: "feeder"; pick: RoastPick; shown: number }
   | { kind: "error" };
@@ -72,6 +74,9 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
     return match.participants.filter((p) => p.teamId === teamId);
   }, [match, me]);
   const win = team[0]?.win ?? false;
+  const teamKills = (ours: boolean) => match.participants
+    .filter((p) => (p.teamId === team[0]?.teamId) === ours).reduce((sum, p) => sum + p.kills, 0);
+  const killScore = `${teamKills(true)}:${teamKills(false)}`;
   const minutes = Math.floor(match.gameDurationSec / 60);
   const text = ROAST_TEXT[lang];
   const [title, note] = lineupTitle(lang, minutes, win);
@@ -175,8 +180,11 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
     audio.chime();
     await reveal("tried", r, r.tried);
     if (stopped()) return;
-    setScene({ kind: "finale", roast: r });
+    setScene({ kind: "finale", roast: r, closed: false });
     await say(fillChampions(r.outro[lang], name));
+    if (stopped()) return;
+    audio.slam();
+    setScene({ kind: "finale", roast: r, closed: true });
   }, [audio, lang, match, me, minutes, puuid, region, team, version, win]);
 
   const stop = useCallback(() => {
@@ -219,7 +227,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
   };
 
   const icon = (champion: string) => championIconUrl(champion, ddragonBase(version));
-  const finished = scene.kind === "finale" || scene.kind === "error";
+  const finished = scene.kind === "error" || (scene.kind === "finale" && scene.closed);
 
   return (
     <div className={`roast roast--${lang}`} role="dialog" aria-modal="true" aria-label={win ? "Who got carried?" : "Who threw?"}>
@@ -245,25 +253,8 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
         )}
 
         {scene.kind === "finale" && (
-          <div className="roast__cards">
-            {team.map((p, i) => {
-              const r = scene.roast;
-              const label = p.championName === r.worst.champion ? { cls: "worst", text: r.win ? text.carried : text.threw }
-                : p.championName === r.feeder?.champion ? { cls: "feeder", text: text.fed }
-                : p.championName === r.tried.champion ? { cls: "tried", text: text.tried }
-                : null;
-              return (
-                <div
-                  key={p.puuid || p.championName}
-                  className={`roast__card${label ? ` is-${label.cls}` : ""}`}
-                  style={{ animationDelay: `${i * 0.07}s`, backgroundImage: art("loading", p.championName) }}
-                >
-                  {label && <span className={`roast__tag roast__tag--${label.cls}`}>{label.text}</span>}
-                  <b>{nameOf(p.championName)}</b>
-                </div>
-              );
-            })}
-          </div>
+          <CaseReport roast={scene.roast} closed={scene.closed} killScore={killScore} viewer={me?.championName} lang={lang}
+            title={caseName(lang, minutes, win)} nameOf={nameOf} />
         )}
 
         {scene.kind === "worst" && (
@@ -289,7 +280,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
         )}
       </div>
 
-      <p className={`roast__caption${finished ? " roast__caption--raised" : ""}`} aria-live="polite">{caption}</p>
+      <p className={`roast__caption${finished || scene.kind === "finale" ? " roast__caption--raised" : ""}`} aria-live="polite">{caption}</p>
 
       {finished && (
         <div className="roast__end">
@@ -304,6 +295,53 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
         {(scene.kind === "lineup" || finished) && <p>{text.moreLanguages}</p>}
       </div>
     </div>
+  );
+}
+
+/** The last scene: who did it, who helped, who walks free, and the number that proves it. */
+function CaseReport({ roast, closed, killScore, viewer, lang, title, nameOf }: {
+  roast: Roast;
+  closed: boolean;
+  /** For verdicts without evidence, e.g. "38:29". */
+  killScore: string;
+  /** The viewer's champion, if they played in this match. */
+  viewer: string | undefined;
+  lang: RoastLang;
+  title: string;
+  nameOf: (champion: string) => string;
+}) {
+  const text = ROAST_TEXT[lang];
+  const evidence = roast.evidence ?? { label: { en: ROAST_TEXT.en.kills, zh: ROAST_TEXT.zh.kills }, value: killScore };
+  const rows = [
+    { pick: roast.worst, role: text.guilty },
+    { pick: roast.feeder, role: text.accomplice },
+    { pick: roast.tried, role: text.released },
+  ];
+  return (
+    <>
+      <div className="roast__desk" />
+      <div className="roast__report">
+        <h2>{text.report}<small>{title}</small></h2>
+        <ul>
+          {rows.map(({ pick, role }, i) => pick && (
+            <li key={role} className={i === 0 ? "is-guilty" : undefined} style={{ animationDelay: `${0.6 + i * 0.4}s` }}>
+              <div style={{ backgroundImage: art("loading", pick.champion) }} />
+              <em>{role}</em>
+              <p>
+                <strong>{nameOf(pick.champion)}{pick.champion === viewer && ` (${text.you})`}</strong>
+                {pick.charge ? fillChampions(pick.charge[lang], nameOf)
+                  : text.record(`${pick.kills}/${pick.deaths}/${pick.assists}`, pick.killParticipation)}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <div className="roast__evidence">
+          <span>{text.evidence}<small>{evidence.label[lang]}</small></span>
+          <b>{evidence.value}</b>
+        </div>
+        {closed && <div className="roast__closed">{text.closed}</div>}
+      </div>
+    </>
   );
 }
 

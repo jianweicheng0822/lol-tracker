@@ -18,6 +18,9 @@ final class VerdictCheck {
     private static final int WORST_WITHIN = 3;
     private static final int MAX_EN = 240;
     private static final int MAX_ZH = 120;
+    /** Charges and the evidence label have one line on the case report. */
+    private static final int MAX_NOTE_EN = 70;
+    private static final int MAX_NOTE_ZH = 24;
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^{}]*)}");
     private static final Pattern CLOCK = Pattern.compile("\\d{1,2}:\\d{2}");
@@ -46,6 +49,7 @@ final class VerdictCheck {
                     Pattern.compile("killed \\w+ (\\d+) times|(\\d+) before 10 minutes|(\\d+) between 10|(\\d+) after 20"), Player::deaths),
             new Claim("assists", Pattern.compile("(\\d+) assists\\b|(\\d+)个?助攻"), Pattern.compile("(?!)"), Player::assists));
     private static final Pattern NEXT_GAME = Pattern.compile("(?i)next (?:game|match|time|one)|下(?:一)?(?:把|局|次|盘)");
+    private static final Pattern EVIDENCE = Pattern.compile("\\d[\\d.,]*[kK%]?(?::\\d[\\d.,]*[kK%]?)?");
     private static final Pattern SCORE = Pattern.compile("\\d+/\\d+/\\d+");
 
     record Accused(String champion, List<String> evidence) {}
@@ -53,8 +57,9 @@ final class VerdictCheck {
     /** Who gets which line, decided by the agent. */
     record Picks(Accused worst, Accused feeder, Accused tried) {}
 
-    /** The jokes, written once the picks are settled. */
-    record Lines(RoastDto.Line worst, RoastDto.Line feeder, RoastDto.Line tried, RoastDto.Line outro) {}
+    /** The jokes and the case report, written once the picks are settled. */
+    record Lines(RoastDto.Line worst, RoastDto.Line feeder, RoastDto.Line tried, RoastDto.Line outro,
+                 RoastDto.Line worstCharge, RoastDto.Line feederCharge, RoastDto.Line triedCharge, RoastDto.Evidence evidence) {}
 
     private VerdictCheck() {}
 
@@ -93,12 +98,34 @@ final class VerdictCheck {
         checkPlayerLine("worst", v.worst(), picks.worst(), facts, teamId, book, problems);
         checkPlayerLine("feeder", v.feeder(), picks.feeder(), facts, teamId, book, problems);
         checkPlayerLine("tried", v.tried(), picks.tried(), facts, teamId, book, problems);
+        checkPlayerLine("worst_charge", v.worstCharge(), picks.worst(), facts, teamId, book, problems);
+        checkPlayerLine("feeder_charge", v.feederCharge(), picks.feeder(), facts, teamId, book, problems);
+        checkPlayerLine("tried_charge", v.triedCharge(), picks.tried(), facts, teamId, book, problems);
         checkLine("outro", v.outro(), book.closing(), facts, problems);
+        checkLine("evidence label", v.evidence().label(), book.closing(), facts, problems);
+        checkLength("worst_charge", v.worstCharge(), problems);
+        checkLength("feeder_charge", v.feederCharge(), problems);
+        checkLength("tried_charge", v.triedCharge(), problems);
+        checkLength("evidence label", v.evidence().label(), problems);
+        // The outro's own numbers were checked above, so matching it is enough
+        String value = v.evidence().value();
+        List<String> outro = List.of(v.outro().en());
+        if (!EVIDENCE.matcher(value).matches()) {
+            problems.add("The evidence value has to be just a number like 14 or a comparison like 38:29.");
+        } else if (!unsupportedNumbers(value, outro).isEmpty() && !unsupportedNumbers(value.replace(':', ' '), outro).isEmpty()) {
+            problems.add("The evidence value " + value + " has to be the number in the outro.");
+        }
         for (String text : List.of(v.outro().en(), v.outro().zh())) {
             if (NEXT_GAME.matcher(text).find()) problems.add("The outro must be about this game. Teammates are random, so there is no next game with them.");
             if (!text.matches("(?s).*\\d.*")) problems.add("The outro needs a number from the facts for the outro.");
         }
         return problems;
+    }
+
+    private static void checkLength(String field, RoastDto.Line note, List<String> problems) {
+        if (note.en().length() > MAX_NOTE_EN || note.zh().length() > MAX_NOTE_ZH) {
+            problems.add("The " + field + " is too long: at most " + MAX_NOTE_EN + " characters in en and " + MAX_NOTE_ZH + " in zh.");
+        }
     }
 
     private static void checkPlayerLine(String field, RoastDto.Line line, Accused pick, MatchFacts facts, int teamId,

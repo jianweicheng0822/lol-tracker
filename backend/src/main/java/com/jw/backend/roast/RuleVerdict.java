@@ -86,8 +86,8 @@ final class RuleVerdict {
         return new Compare("gold", o.champion(), p.gold(), o.gold());
     }
 
-    static Pick pick(MatchFacts facts, Player p, Line line, boolean withCompare, boolean withDeaths) {
-        return new Pick(p.champion(), p.kills(), p.deaths(), p.assists(), facts.killParticipation(p), line,
+    static Pick pick(MatchFacts facts, Player p, Line line, Line charge, boolean withCompare, boolean withDeaths) {
+        return new Pick(p.champion(), p.kills(), p.deaths(), p.assists(), facts.killParticipation(p), line, charge,
                 withCompare ? compare(facts, p) : null, withDeaths ? deathLog(facts, p) : List.of());
     }
 
@@ -103,10 +103,10 @@ final class RuleVerdict {
         // The same match always gets the same lines
         int variant = Math.floorMod(facts.matchId().hashCode(), 2);
         return new RoastDto(facts.matchId(), worst.teamId(), win, "rules",
-                pick(facts, worst, worstLine(win, variant), true, false),
-                feeder == null ? null : pick(facts, feeder, feederLine(variant), false, true),
-                pick(facts, tried, triedLine(win, variant), false, false),
-                outro(win), List.of());
+                pick(facts, worst, worstLine(win, variant), null, true, false),
+                feeder == null ? null : pick(facts, feeder, feederLine(variant), null, false, true),
+                pick(facts, tried, triedLine(win, variant), null, false, false),
+                outro(win), evidence(win), List.of());
     }
 
     private Line worstLine(boolean win, int variant) {
@@ -142,7 +142,7 @@ final class RuleVerdict {
         }
         return variant == 0
                 ? new Line(me + ", in on " + kp + "% of the kills and still a loss. Bro, stop carrying these people.",
-                        me + "，全队" + kp + "%的人头都有你，还是输了。兄弟，下把别带他们了。")
+                        me + "，全队" + kp + "%的人头都有你，还是输了。兄弟，这帮人你真带不动。")
                 : new Line(me + ", in on " + kp + "% of the kills. This one's not on you. Go get some rest.",
                         me + "，全队" + kp + "%的人头都有你。这局真不怪你，早点睡吧。");
     }
@@ -156,11 +156,24 @@ final class RuleVerdict {
         if (win) {
             return new Line(ours + " to " + theirs + ". A win is a win. Nobody ask how.", ours + "比" + theirs + "。赢了就行，过程谁也别问。");
         }
-        int towersLost = facts.taken(enemy, "tower").orElse(0);
-        if (towersLost > 0 && facts.taken(teamId, "tower").orElse(1) == 0) {
+        if (tookNoTowers()) {
+            int towersLost = facts.taken(enemy, "tower").orElse(0);
             return new Line("Towers: 0 to " + towersLost + ". Theirs still look brand new.", "塔0比" + towersLost + "。对面的塔，跟新的一样。");
         }
         return new Line(ours + " to " + theirs + ". Looks like the first quarter of a basketball game.",
                 ours + "比" + theirs + "。不知道的还以为是篮球第一节。");
+    }
+
+    private Evidence evidence(boolean win) {
+        int teamId = worst.teamId();
+        int enemy = teamId == 100 ? 200 : 100;
+        return !win && tookNoTowers()
+                ? new Evidence(new Line("Towers", "推塔比"), "0:" + facts.taken(enemy, "tower").orElse(0))
+                : new Evidence(new Line("Kills", "人头比"), facts.teamKills(teamId) + ":" + facts.teamKills(enemy));
+    }
+
+    private boolean tookNoTowers() {
+        int enemy = worst.teamId() == 100 ? 200 : 100;
+        return facts.taken(enemy, "tower").orElse(0) > 0 && facts.taken(worst.teamId(), "tower").orElse(1) == 0;
     }
 }

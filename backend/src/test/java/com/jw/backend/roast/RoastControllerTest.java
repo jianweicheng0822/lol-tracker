@@ -27,8 +27,8 @@ class RoastControllerTest {
     @Test
     void returnsTheVerdict() throws Exception {
         RoastDto roast = new RuleVerdict(RoastTestData.facts(), 100).toDto();
-        when(roastService.roast("NA1_1", RiotRegion.NA, "p3", "127.0.0.1")).thenReturn(roast);
-        mockMvc.perform(post("/api/roast").param("matchId", "NA1_1").param("region", "NA").param("puuid", "p3"))
+        when(roastService.roast("NA1_1", RiotRegion.NA, "p3", "sam")).thenReturn(roast);
+        mockMvc.perform(post("/api/roast").principal(() -> "sam").param("matchId", "NA1_1").param("region", "NA").param("puuid", "p3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("rules"))
                 .andExpect(jsonPath("$.worst.champion").value("Ahri"))
@@ -36,8 +36,15 @@ class RoastControllerTest {
     }
 
     @Test
+    void needsALogin() throws Exception {
+        mockMvc.perform(post("/api/roast").param("matchId", "NA1_1").param("region", "NA"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(roastService);
+    }
+
+    @Test
     void refusesBadInput() throws Exception {
-        mockMvc.perform(post("/api/roast").param("matchId", "../secrets").param("region", "NA"))
+        mockMvc.perform(post("/api/roast").principal(() -> "sam").param("matchId", "../secrets").param("region", "NA"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(roastService);
     }
@@ -46,7 +53,7 @@ class RoastControllerTest {
     void passesOnWhyAMatchCannotBeJudged() throws Exception {
         when(roastService.roast(any(), any(), any(), any()))
                 .thenThrow(new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This game was too short to judge."));
-        mockMvc.perform(post("/api/roast").param("matchId", "NA1_1").param("region", "NA"))
+        mockMvc.perform(post("/api/roast").principal(() -> "sam").param("matchId", "NA1_1").param("region", "NA"))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.message").value("This game was too short to judge."));
     }

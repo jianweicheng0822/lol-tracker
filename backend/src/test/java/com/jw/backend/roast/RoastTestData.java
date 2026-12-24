@@ -17,7 +17,8 @@ final class RoastTestData {
     private RoastTestData() {}
 
     static String detailJson(int queueId, int durationSec) {
-        return MAPPER.writeValueAsString(Map.of("info", Map.of("queueId", queueId, "gameDuration", durationSec, "participants", List.of(
+        return MAPPER.writeValueAsString(Map.of("info", Map.of("queueId", queueId, "gameDuration", durationSec,
+                "teams", List.of(team(100, 0, 2), team(200, 8, 2)), "participants", List.of(
                 player(1, "Shen", "TOP", 1, 5, 8, 10200, 8500), player(2, "Graves", "JUNGLE", 7, 6, 5, 18700, 12000),
                 player(3, "Ahri", "MIDDLE", 2, 9, 1, 10484, 9000), player(4, "Draven", "BOTTOM", 5, 8, 1, 15400, 11000),
                 player(5, "Alistar", "UTILITY", 1, 11, 10, 4900, 6800),
@@ -26,13 +27,17 @@ final class RoastTestData {
                 player(10, "Leona", "UTILITY", 6, 5, 17, 13900, 9400)))));
     }
 
+    private static Map<String, Object> team(int id, int towers, int dragons) {
+        return Map.of("teamId", id, "objectives", Map.of("tower", Map.of("kills", towers), "dragon", Map.of("kills", dragons)));
+    }
+
     private static Map<String, Object> player(int id, String champion, String role, int k, int d, int a, int damage, int gold) {
         return Map.ofEntries(Map.entry("participantId", id), Map.entry("puuid", "p" + id), Map.entry("championName", champion),
                 Map.entry("riotIdGameName", "SecretName" + id), Map.entry("teamPosition", role),
                 Map.entry("teamId", id <= 5 ? 100 : 200), Map.entry("kills", k), Map.entry("deaths", d),
                 Map.entry("assists", a), Map.entry("goldEarned", gold), Map.entry("totalDamageDealtToChampions", damage),
                 Map.entry("totalMinionsKilled", 150), Map.entry("neutralMinionsKilled", 10),
-                Map.entry("visionScore", 20), Map.entry("win", id > 5));
+                Map.entry("visionScore", 20), Map.entry("totalTimeSpentDead", 264), Map.entry("win", id > 5));
     }
 
     /**

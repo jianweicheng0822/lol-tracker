@@ -13,6 +13,7 @@ import {
   deathPauseMs, deathPins, fillChampions, introLines, ROAST_TEXT, savedRoastLang, saveRoastLang,
   type Roast, type RoastDeath, type RoastLang, type RoastPick,
 } from "../utils/roast";
+import { ZH_NICKNAMES } from "../utils/championNicknames";
 import { RoastAudio } from "../utils/roastAudio";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import "./RoastShow.css";
@@ -39,14 +40,14 @@ const art = (kind: "splash" | "loading", champion: string) =>
 
 const mapUrl = (version: string) => `${ddragonBase(version)}/map/map11.png`;
 
-/** DDragon key → Chinese name (阿狸). DDragon's zh_CN puts it in `title`; `name` is the epithet. */
+/** DDragon key → Chinese name (阿狸). DDragon's zh_CN puts it in `title`; `name` is the epithet. Nicknames win. */
 async function loadChineseNames(version: string): Promise<Record<string, string>> {
   try {
     const res = await fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/zh_CN/champion.json`);
     const { data } = (await res.json()) as { data: Record<string, { title: string }> };
-    return Object.fromEntries(Object.entries(data).map(([key, champion]) => [key, champion.title]));
+    return { ...Object.fromEntries(Object.entries(data).map(([key, champion]) => [key, champion.title])), ...ZH_NICKNAMES };
   } catch {
-    return {}; // English names are fine too
+    return ZH_NICKNAMES; // English names are fine for the rest
   }
 }
 

@@ -1,14 +1,15 @@
 package com.jw.backend.roast;
 
 import com.jw.backend.region.RiotRegion;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.security.Principal;
+
 /**
- * "Who threw?" on the match page. Open to everyone; new AI verdicts are limited per visitor and
- * per day in {@link RoastService}. POST because it may create one, and so crawlers don't trigger it.
+ * "Who threw?" on the match page. Free, but only for logged-in users; new AI verdicts are limited
+ * per user and per day in {@link RoastService}. POST because it may create one, and so crawlers don't trigger it.
  */
 @RestController
 @RequestMapping("/api/roast")
@@ -22,10 +23,11 @@ public class RoastController {
 
     @PostMapping
     public RoastDto roast(@RequestParam String matchId, @RequestParam RiotRegion region,
-                          @RequestParam(required = false) String puuid, HttpServletRequest request) {
+                          @RequestParam(required = false) String puuid, Principal principal) {
+        if (principal == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Log in to use this.");
         if (!matchId.matches("[A-Za-z0-9]{1,10}_\\d{1,20}")) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid match ID");
         }
-        return roastService.roast(matchId, region, puuid, request.getRemoteAddr());
+        return roastService.roast(matchId, region, puuid, principal.getName());
     }
 }

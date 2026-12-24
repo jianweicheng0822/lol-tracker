@@ -50,9 +50,9 @@ public class RoastService {
 
     /**
      * @param puuid    whose team to judge; the losing team when null or not in the match
-     * @param clientIp used to limit how many new AI verdicts one visitor can cause
+     * @param username used to limit how many new AI verdicts one user can cause
      */
-    public RoastDto roast(String matchId, RiotRegion region, String puuid, String clientIp) {
+    public RoastDto roast(String matchId, RiotRegion region, String puuid, String username) {
         JsonNode detail = objectMapper.readTree(riotApiService.getMatchDetail(matchId, region));
         MatchFacts facts = new MatchFacts(matchId, detail, null);
         String unsupported = facts.unsupportedReason();
@@ -72,7 +72,7 @@ public class RoastService {
             }
         }
         try {
-            RoastDto roast = storedOrNew(facts, detail, region, teamId, clientIp);
+            RoastDto roast = storedOrNew(facts, detail, region, teamId, username);
             mine.complete(roast);
             return roast;
         } catch (RuntimeException e) {
@@ -83,13 +83,13 @@ public class RoastService {
         }
     }
 
-    private RoastDto storedOrNew(MatchFacts facts, JsonNode detail, RiotRegion region, int teamId, String clientIp) {
+    private RoastDto storedOrNew(MatchFacts facts, JsonNode detail, RiotRegion region, int teamId, String username) {
         MatchRoast stored = repository.findByMatchIdAndTeamId(facts.matchId(), teamId).orElse(null);
         if (stored != null && ("ai".equals(stored.getSource())
                 || stored.getCreatedAt().isAfter(Instant.now().minus(RETRY_AI_AFTER)))) {
             return objectMapper.readValue(stored.getContent(), RoastDto.class);
         }
-        if (!rateLimitService.tryReserveRoast(clientIp)) {
+        if (!rateLimitService.tryReserveRoast(username)) {
             return new RuleVerdict(facts, teamId).toDto(); // not stored: the AI may get to it later
         }
 

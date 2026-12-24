@@ -25,7 +25,7 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 - **Fast despite a rate-limited data source.** About 65% of the 14M+ Riot API lookups so far were served from Redis, which takes a 10-match history load from ~700 ms to ~200 ms. A two-window sliding limiter keeps calls under both of Riot's caps (20 requests per second and 100 per 2 minutes), and leaderboards are prefetched in the background within that budget. When the budget runs out or Riot fails, pages show the last copy they got (kept 24 hours) and say how old it is, instead of an error; large responses are gzipped so the 64 MB Redis holds more of them.
 - **Its own data pipeline.** A scheduled job records matches and LP for tracked players, building the LP history Riot doesn't provide: 140K+ matches and 35K+ LP snapshots for 1,200+ players so far.
 - **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. Bot traffic that had nearly doubled reported usage (a script polling the API with a browser user agent) was found and removed, along with requests pages make on their own. A visitor now counts only after a real interaction (scroll, click, tap, key), which leaves out scrapers that drive a real browser; an alert email goes out within 15 minutes of an unusual spike and says whether it looks like people or a scraper. → [Real usage](#real-usage)
-- **An AI agent that has to show its evidence.** "Who threw?" on a match page sends an agent to investigate your team: it picks what to look up (lane matchups, every death, objectives) through function calls, then announces the verdict out loud. The server checks each verdict before anyone sees it: every number must come from a fact the agent was given, and the blame must be plausible. If it fails twice or OpenAI is down, rules decide instead. About $0.0015 per match, stored so nobody pays twice. → [How it works](#who-threw)
+- **An AI agent that has to show its evidence.** "Who threw?" on a match page sends an agent to investigate your team: it picks what to look up (lane matchups, every death, objectives) through function calls, then announces the verdict out loud. The server checks each verdict before anyone sees it: every number must come from a fact the agent was given, and the blame must be plausible. If it fails twice or OpenAI is down, rules decide instead. About $0.04 per match, stored so nobody pays twice. → [How it works](#who-threw)
 - **Streaming AI coaching behind a PRO tier.** Match analysis streams from OpenAI over Server-Sent Events. PRO is granted only by signature-verified Stripe webhooks (Stripe runs in test mode, so no real charges).
 
 ## Real usage
@@ -146,7 +146,7 @@ flowchart LR
 - **The agent decides what to look at.** It gets one line per player, then calls tools for whatever it finds suspicious: at most 8 lookups and 7 model calls per match, and no new call after 30 seconds.
 - **Its claims are checked.** Every fact it is told has an id. A verdict is rejected if it cites a fact that doesn't exist or is about someone else, contains a number that isn't in the facts about that champion (or gives a player the wrong kills or deaths), or blames a player the stats clear. This checks numbers and evidence, not the wording of the jokes.
 - **It always answers.** With OpenAI down or a limit reached, a rule-based verdict (each player against their lane opponent) takes over.
-- **It's cheap.** Verdicts on real matches took 6–16 seconds and cost about $0.0015 each. Two people opening the same match at once share one verdict.
+- **A cheap model investigates, a strong one writes the jokes.** GPT-6 Luna finds the culprit, GPT-6.3 Astra writes the lines: about $0.04 per match, stored so it is paid once. Two people opening the same match at once share one verdict.
 - **It's private.** OpenAI gets champions and match statistics, never player names or ids.
 
 ## Testing
@@ -217,7 +217,7 @@ The backend was reviewed by hand, and CodeQL scans the Java, TypeScript and work
 | Account takeover through OAuth | Only provider-verified emails are used to link accounts |
 | Login tokens leaking into logs | After OAuth sign-in the token is passed in the URL fragment (`#token=`), which browsers never send to the server |
 | Getting PRO without paying | PRO is granted only by Stripe webhooks with a verified signature |
-| Running up the OpenAI bill | "Who threw?" is open to everyone, so new verdicts are capped at 10 per hour per IP and 100 per day across the site; past that, the free rule-based verdict is used. PRO is free while Stripe is in test mode, so the AI chat is capped on its own: 20 requests per hour per user, 300 per day across the site, and requests are size-checked before they reach OpenAI (at most 20 messages, user messages up to 1,000 characters, only `user`/`assistant` roles so a client can't inject its own system prompt) |
+| Running up the OpenAI bill | "Who threw?" needs a free account, and new verdicts are capped at 10 per hour per user and 30 per day across the site; past that, the free rule-based verdict is used. PRO is free while Stripe is in test mode, so the AI chat is capped on its own: 20 requests per hour per user, 300 per day across the site, and requests are size-checked before they reach OpenAI (at most 20 messages, user messages up to 1,000 characters, only `user`/`assistant` roles so a client can't inject its own system prompt) |
 | Feedback spam | 5 messages per hour per IP and 200 per day across the site (counted in the database, so restarts don't reset it), a hidden honeypot field that only bots fill in, and length and email checks |
 | Finding the admin inbox | Admins are listed in `ADMIN_USERNAMES`; the admin API and page answer 404 to everyone else, logged in or not, and the menu link only appears for admins |
 | Leaking the maintainer's email | The notification address and SMTP login live only in server environment variables; the browser never sees them. The email is sent on a background thread, so a slow or failing mail server can't slow down or break a submission |
@@ -328,7 +328,7 @@ docker run -p 8080:8080 \
 
 ### External APIs
 - **[Riot Games API](https://developer.riotgames.com)** — Account, match, ranked, summoner and live game (spectator) data
-- **[OpenAI API](https://platform.openai.com)** — GPT-6 Luna for the "Who threw?" agent (Responses API with function calling) and AI match analysis
+- **[OpenAI API](https://platform.openai.com)** — GPT-6 Luna for the "Who threw?" agent (Responses API with function calling) and AI match analysis, GPT-6.3 Astra for its jokes
 - **[Stripe API](https://stripe.com)** — Checkout, subscription lifecycle and webhooks
 - **[DDragon CDN](https://ddragon.leagueoflegends.com)** — Champion, item, spell and profile icons
 - **[Community Dragon](https://communitydragon.org)** — Ranked tier icons, Arena augment icons
@@ -400,7 +400,8 @@ Create a `backend/.env` file (or set env vars). The backend uses [spring-dotenv]
 | `STRIPE_WEBHOOK_SECRET` | No | — | Stripe webhook signing secret |
 | `STRIPE_PRICE_ID` | No | — | Stripe Price ID for the PRO plan |
 | `AI_DAILY_LIMIT` | No | `300` | Maximum AI analysis requests per UTC day across all users |
-| `ROAST_DAILY_LIMIT` | No | `100` | Maximum new AI "Who threw?" verdicts per UTC day across all users |
+| `ROAST_DAILY_LIMIT` | No | `30` | Maximum new AI "Who threw?" verdicts per UTC day across all users |
+| `ROAST_WRITER_MODEL` | No | `gpt-6.3-astra` | OpenAI model that writes the "Who threw?" lines |
 | `OPENAI_MODEL` | No | `gpt-6-luna` | OpenAI model for the AI features |
 | `ADMIN_USERNAMES` | No | — | Comma-separated usernames that can read feedback at `/admin/feedback` |
 | `FEEDBACK_DAILY_LIMIT` | No | `200` | Maximum feedback messages saved per UTC day across all users |

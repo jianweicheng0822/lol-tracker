@@ -147,10 +147,20 @@ final class RuleVerdict {
                         me + "，全队" + kp + "%的人头都有你。这局真不怪你，早点睡吧。");
     }
 
+    /** Something the other lines didn't say: the towers when we took none, otherwise the score. */
     private Line outro(boolean win) {
-        String me = "{" + worst.champion() + "}";
-        return win
-                ? new Line("A win is a win. " + me + ", say thank you.", "赢了就行。" + me + "，快说谢谢。")
-                : new Line("Next game, maybe pick anything but " + me + ".", "下把听我的，别玩" + me + "了。");
+        int teamId = worst.teamId();
+        int enemy = teamId == 100 ? 200 : 100;
+        int ours = facts.teamKills(teamId);
+        int theirs = facts.teamKills(enemy);
+        if (win) {
+            return new Line(ours + " to " + theirs + ". A win is a win. Nobody ask how.", ours + "比" + theirs + "。赢了就行，过程谁也别问。");
+        }
+        int towersLost = facts.taken(enemy, "tower").orElse(0);
+        if (towersLost > 0 && facts.taken(teamId, "tower").orElse(1) == 0) {
+            return new Line("Towers: 0 to " + towersLost + ". Theirs still look brand new.", "塔0比" + towersLost + "。对面的塔，跟新的一样。");
+        }
+        return new Line(ours + " to " + theirs + ". Looks like the first quarter of a basketball game.",
+                ours + "比" + theirs + "。不知道的还以为是篮球第一节。");
     }
 }

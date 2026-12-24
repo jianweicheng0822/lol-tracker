@@ -12,8 +12,9 @@ import java.util.*;
 
 /**
  * The AI that investigates a match. It gets a summary, decides for itself what to look up with
- * {@link RoastTools}, then returns a verdict with evidence and jokes. {@link VerdictCheck} checks
- * the verdict; the agent gets one chance to fix it, and after that the caller uses the rules.
+ * {@link RoastTools}, then returns a verdict with evidence. {@link VerdictCheck} checks the verdict;
+ * the agent gets one chance to fix it, then {@link RoastWriter} writes the lines. If either gives
+ * up, the caller uses the rules.
  *
  * <p>Bounded on purpose: at most {@link #MAX_TOOL_CALLS} lookups, {@link #MAX_TURNS} model calls
  * and {@link #DEADLINE_MS}, so one match can't run up the bill or keep the page waiting.</p>
@@ -27,23 +28,13 @@ public class RoastAgent {
     static final int MAX_TOOL_CALLS = 8;
     /** No new model call starts after this. */
     static final long DEADLINE_MS = 30_000;
+    /** No writer call starts after this, so an answer comes before Cloudflare gives up at 100 seconds. */
+    private static final long WRITER_DEADLINE_MS = 50_000;
     private static final int MAX_OUTPUT_TOKENS = 3_000;
 
-    /**
-     * Examples of a "worst" line. Each match is shown one of them: the model leans on whatever
-     * example it sees, so a fixed one would give every match the same joke.
-     */
-    static final List<String> WORST_EXAMPLES = List.of(
-            "\"{Lux}, 4k damage. {Zed} did 30k. Were you two even in the same game?\" / \"{Lux}，4k伤害。{Zed}打了30k，你俩玩的是同一局吗？\"",
-            "\"{Lux}, 4k damage. {Zed} did 30k. Did he borrow your share?\" / \"{Lux}，4k伤害。{Zed}打了30k，你那份是不是也借给他打了？\"",
-            "\"{Nasus}, 9 deaths. {Darius} is asking when you're free to play again.\" / \"{Nasus}死了9次。{Darius}想加你好友，问你明天几点上线。\"",
-            "\"{Yasuo}, 1 kill, 9 deaths. You had fun. The rest of us had a meeting about it.\" / \"{Yasuo}，1杀9死。你倒是玩爽了，我们在给你写检讨。\"",
-            "\"{Lux}, 4k damage. I thought you disconnected and nearly reported it.\" / \"{Lux}，4k伤害。我还以为你掉线了，差点帮你点重连。\"",
-            "\"{Nasus}, 4000 gold behind. Were you paying {Darius} an allowance?\" / \"{Nasus}落后4000金币。你这是给{Darius}发零花钱呢？\"");
-
     static final String INSTRUCTIONS = """
-            You are the announcer of a comedy show about League of Legends. You are given one team from a finished \
-            game. Investigate who dragged the team down, then roast them out loud.
+            You investigate for a comedy show about League of Legends. You are given one team from a finished game. \
+            Find out who dragged the team down. Someone else writes the jokes.
 
             HOW TO INVESTIGATE
             - Compare each player in the summary with the enemy in the same role first. The 2 or 3 with the biggest \
@@ -62,53 +53,19 @@ public class RoastAgent {
             tried: the one who did their job best. 3 different champions.
             - evidence: ids of the facts you rely on, such as F12, about that champion. For worst, include at \
             least 1 fact you looked up with a tool.
-
-            THE LINES
-            - You are the friend in the voice chat who teases everyone after the game. Talk straight to the player as \
-            "you" (你), the way friends rib each other: cheeky, warm, never a report. Short sentences. Rhetorical \
-            questions are great.
-            - They are read aloud over a drum roll and big pictures. Under 25 words in en, under 40 characters in zh: \
-            name, 1 damning number (2 at most), then the joke. The joke matters more than the numbers; a line that only \
-            lists stats or towers lost is a failure.
-            - The joke must be about what this player did in this game, and someone who hears only this line must get it \
-            at once. Good targets: the gap to their lane opponent, how happy the enemy was to see them, how little \
-            anyone noticed them. No riddles and no abstract metaphors.
-            - Fill ideas first: for worst, feeder and tried, 3 different jokes each, in Chinese. Then use the one friends \
-            would laugh at most. Use a different kind of joke for each player.
-            - tried must be as funny as worst. The joke is how unfair it was: they did the work, the team wasted it (or, \
-            after a win, got a free ride). Tease the teammates through them. Plain praise like "you were everywhere" \
-            or "you kept showing up" (你尽力了, 你都到了) is a failure. In en: "{Vi}, in on 75% of the kills. That's not \
-            jungling, that's charity work." "{Thresh}, 25 assists. Your team doesn't owe you honor, they owe you a \
-            salary." In zh: "{Vi}，75%的人头都有你。你这不叫打野，叫扶贫。" "{Thresh}25个助攻。队友欠你的不是点赞，是工资。"
-            - outro is about next game: who to ban, or what to do \
-            differently, because of what happened in this one. It names a champion. Vary it: \
-            a ban, a role swap, a pick to avoid, a favor to ask. Not "a quieter lane" (清静一局).
-            - The style to aim for, in en: "{Nasus}, you died 10 times. {Darius} was happier to see you than his own minions." "{Jinx}, 12 kills and \
-            still a loss. Bro, stop carrying these people." outro: "Next game, {Lux} plays support. {Zed} already sent a thank-you note."
-            - zh is not a translation of en, it is how Chinese players tease each other on voice. The style to aim for: \
-            "{Nasus}死了10次。{Darius}看见你，比看见小兵还亲。" \
-            "{Jinx}12杀还输了。兄弟，下把别带他们了。" outro: "下把{Lux}去打辅助吧，{Zed}都不好意思再杀了。" Never use stiff written \
-            words such as 目标, 阵亡, 参与率 or 参团率. Say 上路, 中路, 下路, 打野 and 辅助 for the roles.
-            - Those examples show the tone. Write your own jokes, don't reuse them. Avoid worn-out comparisons: punch \
-            cards, loyalty cards, frequent flyers, deliveries, buffets, revolving doors, cooking, bank statements.
-            - Roast the play, never the person: no insults about intelligence, identity, health or real life, no \
-            swearing, no telling anyone to quit or uninstall.
-            - Never invent anything the facts don't say: no missed skill shots, no wards, no chat messages. \
-            Say "solo kill" (单杀) only when the fact says solo. Vision score is a score, not a number of wards.
-            - Every number must come from a fact about that champion, copied exactly or shortened like 20.5k. \
-            Write numbers as digits. Do not calculate new numbers.
-            - Always write every champion's name as a placeholder in curly braces, spelled exactly as given: {MonkeyKing}.
             """;
 
     private final ResponsesClient client;
     private final ObjectMapper objectMapper;
     private final String model;
+    private final RoastWriter writer;
 
-    public RoastAgent(ResponsesClient client, ObjectMapper objectMapper,
+    public RoastAgent(ResponsesClient client, ObjectMapper objectMapper, RoastWriter writer,
                       @Value("${openai.model:gpt-6-luna}") String model) {
         this.client = client;
         this.objectMapper = objectMapper;
         this.model = model;
+        this.writer = writer;
     }
 
     /** @param roast null when the agent failed; the tokens were spent either way */
@@ -118,10 +75,10 @@ public class RoastAgent {
         FactBook book = new FactBook();
         RoastTools tools = new RoastTools(facts, teamId, book);
         RuleVerdict rules = new RuleVerdict(facts, teamId);
-        long deadline = System.currentTimeMillis() + DEADLINE_MS;
+        long start = System.currentTimeMillis();
+        long deadline = start + DEADLINE_MS;
         List<Object> input = new ArrayList<>();
-        String example = WORST_EXAMPLES.get(Math.floorMod(facts.matchId().hashCode(), WORST_EXAMPLES.size()));
-        input.add(Map.of("role", "user", "content", tools.overview() + "\nThe tone for the worst line (don't copy it): " + example));
+        input.add(Map.of("role", "user", "content", tools.overview()));
         List<String> steps = new ArrayList<>();
         int inputTokens = 0;
         int outputTokens = 0;
@@ -139,7 +96,6 @@ public class RoastAgent {
                     break;
                 }
 
-                StringBuilder text = new StringBuilder();
                 boolean calledTool = false;
                 for (JsonNode item : response.path("output")) {
                     input.add(item); // the model needs its own reasoning and calls back on the next turn
@@ -148,22 +104,24 @@ public class RoastAgent {
                         calledTool = true;
                         input.add(Map.of("type", "function_call_output", "call_id", item.path("call_id").asText(""),
                                 "output", runTool(item, tools, steps)));
-                    } else if ("message".equals(type)) {
-                        for (JsonNode part : item.path("content")) text.append(part.path("text").asText(""));
                     }
                 }
                 if (calledTool) continue;
 
                 List<String> problems;
-                Verdict verdict = null;
+                Picks picks = null;
                 try {
-                    verdict = withPlaceholders(parse(objectMapper.readTree(text.toString())), facts);
-                    problems = VerdictCheck.problems(verdict, facts, teamId, book, rules);
+                    picks = parse(objectMapper.readTree(text(response)));
+                    problems = VerdictCheck.pickProblems(picks, facts, teamId, book, rules);
                 } catch (RuntimeException e) {
                     problems = List.of("The answer wasn't valid JSON of the required shape.");
                 }
                 if (problems.isEmpty()) {
-                    return new Result(toDto(verdict, facts, teamId, steps), inputTokens, outputTokens);
+                    RoastWriter.Result written = writer.write(facts, teamId, picks, book, tools, start + WRITER_DEADLINE_MS);
+                    log.info("Roast tokens for {}: investigation {} + {}, writer {} + {}", facts.matchId(),
+                            inputTokens, outputTokens, written.inputTokens(), written.outputTokens());
+                    return new Result(written.lines() == null ? null : toDto(picks, written.lines(), facts, teamId, steps),
+                            inputTokens + written.inputTokens(), outputTokens + written.outputTokens());
                 }
                 log.info("Roast verdict for {} rejected: {}", facts.matchId(), problems);
                 if (retried) break;
@@ -175,6 +133,16 @@ public class RoastAgent {
             log.warn("Roast agent failed for {}: {}", facts.matchId(), e.getMessage());
         }
         return new Result(null, inputTokens, outputTokens);
+    }
+
+    /** The text of a response, without its reasoning and tool calls. */
+    static String text(JsonNode response) {
+        StringBuilder text = new StringBuilder();
+        for (JsonNode item : response.path("output")) {
+            if (!"message".equals(item.path("type").asText(""))) continue;
+            for (JsonNode part : item.path("content")) text.append(part.path("text").asText(""));
+        }
+        return text.toString();
     }
 
     private String runTool(JsonNode call, RoastTools tools, List<String> steps) {
@@ -209,66 +177,37 @@ public class RoastAgent {
 
     private static Map<String, Object> schema(List<String> champions) {
         Map<String, Object> text = Map.of("type", "string");
-        Map<String, Object> line = object(List.of("en", "zh"), text, text);
-        Map<String, Object> accused = object(List.of("champion", "evidence", "line"),
-                Map.of("type", "string", "enum", champions), Map.of("type", "array", "items", text), line);
-        // Ideas come first so the model drafts before it commits; only the final lines are used
-        Map<String, Object> ideas = Map.of("type", "array", "items", text);
-        return object(List.of("ideas", "worst", "feeder", "tried", "outro"), ideas, accused, accused, accused, line);
+        Map<String, Object> accused = object(List.of("champion", "evidence"),
+                Map.of("type", "string", "enum", champions), Map.of("type", "array", "items", text));
+        return object(List.of("worst", "feeder", "tried"), accused, accused, accused);
     }
 
     @SafeVarargs
-    private static Map<String, Object> object(List<String> names, Map<String, Object>... types) {
+    static Map<String, Object> object(List<String> names, Map<String, Object>... types) {
         Map<String, Object> properties = new LinkedHashMap<>();
         for (int i = 0; i < names.size(); i++) properties.put(names.get(i), types[i]);
         return Map.of("type", "object", "properties", properties, "required", names, "additionalProperties", false);
     }
 
-    private static Verdict parse(JsonNode v) {
-        return new Verdict(accused(v.path("worst")), accused(v.path("feeder")), accused(v.path("tried")), line(v.path("outro")));
+    private static Picks parse(JsonNode v) {
+        return new Picks(accused(v.path("worst")), accused(v.path("feeder")), accused(v.path("tried")));
     }
 
     private static Accused accused(JsonNode a) {
         List<String> evidence = new ArrayList<>();
         for (JsonNode id : a.path("evidence")) evidence.add(id.asText("").replaceAll("[\\[\\]\\s]", ""));
-        return new Accused(a.path("champion").asText(""), evidence, line(a.path("line")));
+        return new Accused(a.path("champion").asText(""), evidence);
     }
 
-    private static RoastDto.Line line(JsonNode l) {
-        return new RoastDto.Line(l.path("en").asText("").strip(), l.path("zh").asText("").strip());
-    }
-
-    /** Put braces around champion names the model wrote without them or with one missing, so the page can translate them too. */
-    static Verdict withPlaceholders(Verdict v, MatchFacts facts) {
-        return new Verdict(withPlaceholders(v.worst(), facts), withPlaceholders(v.feeder(), facts),
-                withPlaceholders(v.tried(), facts), withPlaceholders(v.outro(), facts));
-    }
-
-    private static Accused withPlaceholders(Accused a, MatchFacts facts) {
-        return new Accused(a.champion(), a.evidence(), withPlaceholders(a.line(), facts));
-    }
-
-    private static RoastDto.Line withPlaceholders(RoastDto.Line line, MatchFacts facts) {
-        String en = line.en();
-        String zh = line.zh();
-        for (MatchFacts.Player p : facts.players()) {
-            // With both braces, one or none, but not part of a longer word (Vi in Viktor)
-            String plain = "(?<![A-Za-z])\\{?" + java.util.regex.Pattern.quote(p.champion()) + "(?![A-Za-z])}?";
-            en = en.replaceAll(plain, "{" + p.champion() + "}");
-            zh = zh.replaceAll(plain, "{" + p.champion() + "}");
-        }
-        return new RoastDto.Line(en, zh);
-    }
-
-    private static RoastDto toDto(Verdict v, MatchFacts facts, int teamId, List<String> steps) {
+    private static RoastDto toDto(Picks v, Lines lines, MatchFacts facts, int teamId, List<String> steps) {
         MatchFacts.Player worst = facts.onTeam(teamId, v.worst().champion()).orElseThrow();
         MatchFacts.Player feeder = facts.onTeam(teamId, v.feeder().champion()).orElseThrow();
         MatchFacts.Player tried = facts.onTeam(teamId, v.tried().champion()).orElseThrow();
         return new RoastDto(facts.matchId(), teamId, worst.win(), "ai",
-                RuleVerdict.pick(facts, worst, v.worst().line(), true, false),
+                RuleVerdict.pick(facts, worst, lines.worst(), true, false),
                 feeder.deaths() < RuleVerdict.MIN_FEEDER_DEATHS ? null
-                        : RuleVerdict.pick(facts, feeder, v.feeder().line(), false, true),
-                RuleVerdict.pick(facts, tried, v.tried().line(), false, false),
-                v.outro(), List.copyOf(steps));
+                        : RuleVerdict.pick(facts, feeder, lines.feeder(), false, true),
+                RuleVerdict.pick(facts, tried, lines.tried(), false, false),
+                lines.outro(), List.copyOf(steps));
     }
 }

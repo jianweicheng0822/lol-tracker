@@ -54,7 +54,7 @@ class RoastServiceTest {
     }
 
     private RoastDto roast(String puuid) {
-        return service.roast(MATCH_ID, RiotRegion.NA, puuid, "1.2.3.4");
+        return service.roast(MATCH_ID, RiotRegion.NA, puuid, "sam");
     }
 
     private MatchRoast stored(String source, Duration age) {
@@ -93,7 +93,7 @@ class RoastServiceTest {
 
     @Test
     void overTheLimit_usesTheRulesAndDoesNotStoreThem() {
-        when(limits.tryReserveRoast("1.2.3.4")).thenReturn(false);
+        when(limits.tryReserveRoast("sam")).thenReturn(false);
         assertEquals("rules", roast("p3").source());
         verifyNoInteractions(agent);
         verify(repository, never()).save(any());

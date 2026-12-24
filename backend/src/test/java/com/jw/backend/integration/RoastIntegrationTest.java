@@ -3,6 +3,7 @@ package com.jw.backend.integration;
 import com.jw.backend.region.RiotRegion;
 import com.jw.backend.roast.MatchRoastRepository;
 import com.jw.backend.roast.ResponsesClient;
+import com.jw.backend.security.JwtUtil;
 import com.jw.backend.service.RiotApiService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,12 +20,13 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** Asking for a verdict without logging in, stored in a real PostgreSQL. Riot and OpenAI are faked. */
+/** Asking for a verdict, stored in a real PostgreSQL. Riot and OpenAI are faked. */
 class RoastIntegrationTest extends BaseIntegrationSupport {
 
     @MockitoBean private RiotApiService riot;
     @MockitoBean private ResponsesClient openAi;
     @Autowired private MatchRoastRepository repository;
+    @Autowired private JwtUtil jwtUtil;
 
     @BeforeEach
     void setUp() {
@@ -41,9 +43,17 @@ class RoastIntegrationTest extends BaseIntegrationSupport {
     }
 
     @Test
+    void guestsAreTurnedAwayBeforeAnythingIsSpent() throws Exception {
+        mockMvc.perform(post("/api/roast").param("matchId", "NA1_9").param("region", "NA"))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(openAi);
+        assertEquals(0, repository.count());
+    }
+
+    @Test
     void openAiDown_stillAnswersAndRemembersIt() throws Exception {
         for (int i = 0; i < 2; i++) {
-            mockMvc.perform(post("/api/roast").param("matchId", "NA1_9").param("region", "NA"))
+            mockMvc.perform(post("/api/roast").header("Authorization", "Bearer " + jwtUtil.generateToken("sam")).param("matchId", "NA1_9").param("region", "NA"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.source").value("rules"))
                     .andExpect(jsonPath("$.teamId").value(100));

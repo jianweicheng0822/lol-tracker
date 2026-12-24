@@ -16,6 +16,9 @@ final class FactBook {
 
     private final Map<String, Fact> byId = new LinkedHashMap<>();
 
+    /** Facts about the whole team, kept for the closing line so it has something new to say. */
+    private final List<String> closing = new ArrayList<>();
+
     /** Record a fact and return it as "[F3] text". The same text keeps its first id. */
     String add(boolean lookedUp, String text, String... champions) {
         for (Fact f : byId.values()) {
@@ -24,6 +27,16 @@ final class FactBook {
         String id = "F" + (byId.size() + 1);
         byId.put(id, new Fact(id, text, new LinkedHashSet<>(List.of(champions)), lookedUp));
         return "[" + id + "] " + text;
+    }
+
+    /** Record a fact for the closing line. It has no id: the player lines can't use it. */
+    String addClosing(String text) {
+        if (!closing.contains(text)) closing.add(text);
+        return "- " + text;
+    }
+
+    List<String> closing() {
+        return closing;
     }
 
     Fact get(String id) {
@@ -36,7 +49,4 @@ final class FactBook {
                 .filter(f -> f.champions().isEmpty() || f.champions().contains(champion)).map(Fact::text).toList();
     }
 
-    List<String> allTexts() {
-        return byId.values().stream().map(Fact::text).toList();
-    }
 }

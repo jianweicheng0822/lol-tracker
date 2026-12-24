@@ -44,12 +44,22 @@ vi.mock("../components/RoastShow", () => ({
   ),
 }));
 
+vi.mock("../components/AuthModal", () => ({
+  default: ({ onSuccess, onClose }: { onSuccess: () => void; onClose: () => void }) => (
+    <button onClick={() => { onSuccess(); onClose(); }}>Finish login</button>
+  ),
+}));
+
+let mockLoggedIn = true;
+vi.mock("../hooks/useAuth", () => ({ useAuth: () => ({ isLoggedIn: mockLoggedIn, username: null }) }));
+
 import { fetchMatchDetail } from "../api";
 
 describe("MatchDetailPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLocation = { key: "abc123" };
+    mockLoggedIn = true;
   });
 
   it("shows loading state initially", () => {
@@ -131,6 +141,18 @@ describe("MatchDetailPage", () => {
     expect(await screen.findByText(/Roasting p1/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks guests to log in first, then starts the show", async () => {
+    mockLoggedIn = false;
+    vi.mocked(fetchMatchDetail).mockResolvedValue(makeMatchDetail());
+    const user = userEvent.setup();
+    render(<MatchDetailPage />);
+    await user.click(await screen.findByRole("button", { name: "Who got carried?" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Finish login" }));
+    expect(await screen.findByText(/Roasting p1/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Finish login" })).not.toBeInTheDocument();
   });
 
   it("has no roast button for modes that can't be judged", async () => {

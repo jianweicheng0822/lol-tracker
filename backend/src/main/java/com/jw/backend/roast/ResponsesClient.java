@@ -23,7 +23,7 @@ public class ResponsesClient {
         this.objectMapper = objectMapper;
         JdkClientHttpRequestFactory http = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
-        http.setReadTimeout(Duration.ofSeconds(20));
+        http.setReadTimeout(Duration.ofSeconds(40));
         this.client = RestClient.builder().requestFactory(http).baseUrl("https://api.openai.com/v1/responses")
                 .defaultHeader("Authorization", "Bearer " + apiKey).build();
     }

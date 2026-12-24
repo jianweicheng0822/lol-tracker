@@ -32,7 +32,55 @@ final class RoastTools {
         facts.team(teamId).forEach(p -> lines.add(playerLine(p)));
         lines.add("ENEMY TEAM:");
         facts.team(enemyTeam()).forEach(p -> lines.add(playerLine(p)));
+        lines.add("FOR THE OUTRO ONLY:");
+        closingFacts(facts, teamId).forEach(text -> lines.add(book.addClosing(text)));
         return String.join("\n", lines);
+    }
+
+    /** Things about the whole game that the player lines don't mention. */
+    static List<String> closingFacts(MatchFacts facts, int teamId) {
+        int enemy = teamId == 100 ? 200 : 100;
+        boolean win = facts.team(teamId).get(0).win();
+        List<String> lines = new ArrayList<>();
+        lines.add("Final score in kills: %d for us, %d for them, after %d minutes"
+                .formatted(facts.teamKills(teamId), facts.teamKills(enemy), facts.durationMin()));
+        for (String name : List.of("tower", "dragon", "baron")) {
+            facts.taken(teamId, name).ifPresent(ours -> facts.taken(enemy, name).ifPresent(theirs -> {
+                if (ours + theirs > 0) lines.add("We took %d %ss, they took %d".formatted(ours, name, theirs));
+            }));
+        }
+        int deadMinutes = facts.team(teamId).stream().mapToInt(Player::secondsDead).sum() / 60;
+        if (deadMinutes >= 5) lines.add("Our 5 players spent %d minutes dead, added together".formatted(deadMinutes));
+        if (!facts.hasTimeline()) return lines;
+
+        if (!win) lines.add(lastLead(facts, teamId));
+        NavigableMap<Integer, Integer> gold = facts.goldLead(teamId);
+        if (win) {
+            gold.descendingMap().entrySet().stream().filter(e -> e.getValue() <= -MIN_GOLD).findFirst()
+                    .filter(e -> e.getKey() >= 10)
+                    .ifPresent(e -> lines.add("At %d minutes we were still %d gold behind".formatted(e.getKey(), -e.getValue())));
+        } else {
+            gold.entrySet().stream().max(Map.Entry.comparingByValue()).filter(e -> e.getValue() >= 1_000)
+                    .ifPresent(e -> lines.add("At %d minutes we were %d gold ahead".formatted(e.getKey(), e.getValue())));
+        }
+        return lines;
+    }
+
+    /** Smaller gold gaps than this mean the game was even. */
+    private static final int MIN_GOLD = 300;
+
+    private static String lastLead(MatchFacts facts, int teamId) {
+        int ours = 0;
+        int theirs = 0;
+        String last = null;
+        for (Kill k : facts.kills()) {
+            int victimTeam = facts.byId(k.victimId()).map(Player::teamId).orElse(0);
+            if (facts.byId(k.killerId()).isEmpty()) continue; // towers don't count for the score
+            if (victimTeam == teamId) theirs++;
+            else ours++;
+            if (ours > theirs) last = "The last time we led in kills was at %s, %d to %d".formatted(MatchFacts.clock(k.second()), ours, theirs);
+        }
+        return last == null ? "We never led in kills, not once" : last;
     }
 
     private String playerLine(Player p) {
@@ -45,7 +93,7 @@ final class RoastTools {
     List<Map<String, Object>> definitions() {
         return List.of(
                 tool("compare_lane", "Compare a player with their lane opponent: gold and CS at 10 and 15 minutes, final gold and damage, and how often they killed each other.", true),
-                tool("get_deaths", "Every death of a player: when, who killed them, how many helped, and what the enemy took right after.", true),
+                tool("get_deaths", "Every death of a player: when, where, who killed them, how many helped, and what the enemy took right after.", true),
                 tool("get_early_impact", "Kills a player took part in before 15 minutes, by victim. Use it to see whether a jungler or support helped the lanes.", true),
                 tool("get_objectives", "Dragons, Barons and Rift Heralds taken by each team, with times.", false));
     }
@@ -109,7 +157,8 @@ final class RoastTools {
                 .formatted(p.champion(), deaths.size(), early, deaths.size() - early - late, late), p.champion()));
         for (Kill k : deaths) {
             String killer = facts.byId(k.killerId()).map(Player::champion).orElse("a tower or minions");
-            String text = "%s died at %s to %s, %s".formatted(p.champion(), MatchFacts.clock(k.second()), killer,
+            String text = "%s died at %s %s to %s, %s".formatted(p.champion(), MatchFacts.clock(k.second()),
+                    MatchFacts.place(k.x(), k.y(), teamId), killer,
                     k.assistIds().isEmpty() ? "with nobody helping" : "with " + k.assistIds().size() + " helping");
             Objective lost = facts.lostAfter(k, teamId).orElse(null);
             if (lost != null) text += "; the enemy took " + lost.name() + " " + (lost.second() - k.second()) + " seconds later";

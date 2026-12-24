@@ -18,7 +18,7 @@ public final class MatchFacts {
     static final int FOLLOW_UP_SEC = 60;
 
     public record Player(int id, String puuid, String champion, String role, int teamId, int kills, int deaths,
-                         int assists, int damage, int cs, int gold, int vision, boolean win) {
+                         int assists, int damage, int cs, int gold, int vision, int secondsDead, boolean win) {
         boolean isSupport() { return "UTILITY".equals(role); }
     }
 
@@ -39,6 +39,10 @@ public final class MatchFacts {
     private final List<Objective> objectives = new ArrayList<>();
     /** minute -> participant id -> snapshot */
     private final Map<Integer, Map<Integer, Snapshot>> snapshots = new HashMap<>();
+    /** minute -> how much more gold team 100 had than team 200 */
+    private final NavigableMap<Integer, Integer> goldLead = new TreeMap<>();
+    /** team id -> objective ("tower", "dragon", "baron") -> how many they took */
+    private final Map<Integer, Map<String, Integer>> taken = new HashMap<>();
     private final boolean hasTimeline;
 
     /** @param timeline Match-v5 timeline, or null when it isn't available */
@@ -55,7 +59,15 @@ public final class MatchFacts {
                     p.path("teamId").asInt(0), p.path("kills").asInt(0), p.path("deaths").asInt(0),
                     p.path("assists").asInt(0), p.path("totalDamageDealtToChampions").asInt(0),
                     p.path("totalMinionsKilled").asInt(0) + p.path("neutralMinionsKilled").asInt(0),
-                    p.path("goldEarned").asInt(0), p.path("visionScore").asInt(0), p.path("win").asBoolean(false)));
+                    p.path("goldEarned").asInt(0), p.path("visionScore").asInt(0),
+                    p.path("totalTimeSpentDead").asInt(0), p.path("win").asBoolean(false)));
+        }
+        for (JsonNode t : info.path("teams")) {
+            Map<String, Integer> counts = new HashMap<>();
+            for (String name : List.of("tower", "dragon", "baron")) {
+                counts.put(name, t.path("objectives").path(name).path("kills").asInt(0));
+            }
+            taken.put(t.path("teamId").asInt(0), counts);
         }
         this.hasTimeline = timeline != null && timeline.path("info").path("frames").size() > 0;
         if (hasTimeline) readTimeline(timeline.path("info").path("frames"));
@@ -64,6 +76,12 @@ public final class MatchFacts {
     private void readTimeline(JsonNode frames) {
         for (JsonNode frame : frames) {
             int minute = Math.round(frame.path("timestamp").asInt(0) / 60_000f);
+            int lead = 0;
+            for (Player p : players) {
+                int gold = frame.path("participantFrames").path(String.valueOf(p.id())).path("totalGold").asInt(0);
+                lead += p.teamId() == 100 ? gold : -gold;
+            }
+            goldLead.put(minute, lead);
             if (minute == 10 || minute == 15) {
                 Map<Integer, Snapshot> at = new HashMap<>();
                 for (Player p : players) {
@@ -171,6 +189,31 @@ public final class MatchFacts {
         deathsOf(p).forEach(k -> counts.merge(k.killerId(), 1, Integer::sum));
         return counts.entrySet().stream().max(Map.Entry.comparingByValue())
                 .flatMap(e -> byId(e.getKey()));
+    }
+
+    /** How many of "tower", "dragon" or "baron" the team took; empty if Riot didn't say. */
+    public Optional<Integer> taken(int teamId, String objective) {
+        return Optional.ofNullable(taken.get(teamId)).map(counts -> counts.get(objective));
+    }
+
+    /** minute -> how much more gold the team had than the enemy; empty without a timeline. */
+    public NavigableMap<Integer, Integer> goldLead(int teamId) {
+        NavigableMap<Integer, Integer> lead = new TreeMap<>();
+        goldLead.forEach((minute, gold) -> lead.put(minute, teamId == 100 ? gold : -gold));
+        return lead;
+    }
+
+    /** Which part of Summoner's Rift this is, as seen by the team. Good enough for a joke, not exact. */
+    static String place(int x, int y, int teamId) {
+        final int size = 14_850;
+        boolean blue = teamId == 100;
+        if (Math.hypot(x, y) < 5_000) return blue ? "in their own base" : "in the enemy base";
+        if (Math.hypot(size - x, size - y) < 5_000) return blue ? "in the enemy base" : "in their own base";
+        if (y < 2_700 || x > size - 2_700) return "in bot lane";
+        if (x < 2_700 || y > size - 2_700) return "in top lane";
+        if (Math.abs(x - y) < 1_300) return "in mid lane";
+        if (Math.abs(x + y - size) < 1_700) return "in the river";
+        return (x + y < size) == blue ? "in their own jungle" : "in the enemy jungle";
     }
 
     static String clock(int second) {

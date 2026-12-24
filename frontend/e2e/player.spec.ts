@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockApi } from "./mockApi";
+import { logIn, mockApi } from "./mockApi";
 
 test.beforeEach(async ({ page }) => {
   await mockApi(page);
@@ -59,6 +59,7 @@ test("opening another player replaces the page instead of mixing the two", async
 
 test("the roast show plays to the end and closes", async ({ page }) => {
   test.slow(); // the lines are timed so people can read them
+  await logIn(page);
   await page.goto("/match/NA/NA1_100?puuid=p1");
   await page.getByRole("button", { name: "Who got carried?" }).click();
   const show = page.getByRole("dialog", { name: "Who got carried?" });

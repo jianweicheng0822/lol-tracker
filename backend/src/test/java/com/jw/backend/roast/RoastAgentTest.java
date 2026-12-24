@@ -42,36 +42,46 @@ class RoastAgentTest {
                 "arguments", champion == null ? "{}" : "{\"champion\":\"" + champion + "\"}");
     }
 
-    /** F12 is the first fact looked up: it comes after the match line and ten player lines. */
-    private static Map<String, Object> verdict(String worstLine) {
-        String text = MAPPER.writeValueAsString(Map.of(
-                "worst", accused("Ahri", "F12", worstLine), "feeder", accused("Alistar", "F6", "{Alistar}, 11 deaths."),
-                "tried", accused("Graves", "[F3]", "{Graves}! 7 kills."),
-                "outro", Map.of("en", "Ban Katarina. Or {Zac. Or {Ahri}.", "zh", "禁了Katarina。")));
-        return Map.of("type", "message", "content", List.of(Map.of("type", "output_text", "text", text)));
+    private static Map<String, Object> message(Object content) {
+        return Map.of("type", "message", "content", List.of(Map.of("type", "output_text", "text", MAPPER.writeValueAsString(content))));
     }
 
-    private static Map<String, Object> accused(String champion, String evidence, String line) {
-        return Map.of("champion", champion, "evidence", List.of(evidence), "line", Map.of("en", line, "zh", line));
+    /** F12 is the first fact looked up: it comes after the match line and ten player lines. */
+    private static Map<String, Object> picks(String worstEvidence) {
+        return message(Map.of("worst", accused("Ahri", worstEvidence), "feeder", accused("Alistar", "F6"), "tried", accused("Graves", "[F3]")));
+    }
+
+    private static Map<String, Object> accused(String champion, String evidence) {
+        return Map.of("champion", champion, "evidence", List.of(evidence));
+    }
+
+    private static Map<String, Object> lines(String worstLine) {
+        return message(Map.of("worst", line(worstLine), "feeder", line("{Alistar}, 11 deaths."), "tried", line("{Graves}! 7 kills."),
+                "outro", Map.of("en", "0 to 8 in towers. Thanks Katarina. And {Zac. And {Ahri}.", "zh", "塔0比8。谢谢Katarina。")));
+    }
+
+    private static Map<String, Object> line(String text) {
+        return Map.of("en", text, "zh", text);
     }
 
     private static RoastAgent.Result run(ScriptedModel model) {
-        return new RoastAgent(model, MAPPER, "test-model").investigate(facts(), 100);
+        return new RoastAgent(model, MAPPER, new RoastWriter(model, MAPPER, "writer-model"), "test-model").investigate(facts(), 100);
     }
 
     @Test
     void looksThingsUpThenGivesAVerdict() {
         ScriptedModel model = new ScriptedModel(
-                reply(lookup("compare_lane", "Ahri"), lookup("get_objectives", null)), reply(verdict("{Ahri}! 9 deaths.")));
+                reply(lookup("compare_lane", "Ahri"), lookup("get_objectives", null)), reply(picks("F12")), reply(lines("{Ahri}! 9 deaths.")));
         RoastAgent.Result result = run(model);
 
         assertEquals("ai", result.roast().source());
         assertEquals("Ahri", result.roast().worst().champion());
         assertEquals(List.of("compare_lane:Ahri", "get_objectives"), result.roast().steps());
-        assertEquals(200, result.inputTokens());
-        assertEquals(20, result.outputTokens());
+        assertEquals(300, result.inputTokens());
+        assertEquals(30, result.outputTokens());
+        assertEquals(List.of("test-model", "test-model", "writer-model"), model.requests.stream().map(r -> r.path("model").asText("")).toList());
         // Plain champion names become placeholders, so the page can translate them
-        assertEquals("Ban {Katarina}. Or {Zac}. Or {Ahri}.", result.roast().outro().en());
+        assertEquals("0 to 8 in towers. Thanks {Katarina}. And {Zac}. And {Ahri}.", result.roast().outro().en());
 
         assertEquals("required", model.requests.get(0).path("tool_choice").asText(""));
         String second = model.requests.get(1).path("input").toString();
@@ -83,8 +93,9 @@ class RoastAgentTest {
     void neverSendsPlayerNamesOrIds() {
         ScriptedModel model = new ScriptedModel(
                 reply(lookup("compare_lane", "Ahri"), lookup("get_deaths", "Ahri"), lookup("get_early_impact", "Graves")),
-                reply(verdict("{Ahri}! 9 deaths.")));
+                reply(picks("F12")), reply(lines("{Ahri}! 9 deaths.")));
         assertNotNull(run(model).roast());
+        assertEquals(3, model.requests.size());
         for (JsonNode request : model.requests) {
             assertFalse(request.toString().contains("SecretName"));
             assertFalse(request.toString().contains("p3"));
@@ -94,18 +105,26 @@ class RoastAgentTest {
     @Test
     void getsOneChanceToFixAMadeUpNumber() {
         ScriptedModel model = new ScriptedModel(reply(lookup("compare_lane", "Ahri")),
-                reply(verdict("{Ahri}! 42 deaths.")), reply(verdict("{Ahri}! 9 deaths.")));
+                reply(picks("F12")), reply(lines("{Ahri}! 42 deaths.")), reply(lines("{Ahri}! 9 deaths.")));
         assertEquals("{Ahri}! 9 deaths.", run(model).roast().worst().line().en());
-        assertTrue(model.requests.get(2).path("input").toString().contains("The number 42"));
+        assertTrue(model.requests.get(3).path("input").toString().contains("The number 42"));
+    }
+
+    @Test
+    void getsOneChanceToFixItsEvidence() {
+        ScriptedModel model = new ScriptedModel(reply(lookup("compare_lane", "Ahri")),
+                reply(picks("F999")), reply(picks("F12")), reply(lines("{Ahri}! 9 deaths.")));
+        assertNotNull(run(model).roast());
+        assertTrue(model.requests.get(2).path("input").toString().contains("doesn't exist"));
     }
 
     @Test
     void givesUpAfterASecondBadVerdict() {
-        ScriptedModel model = new ScriptedModel(reply(lookup("compare_lane", "Ahri")), reply(verdict("{Ahri}! 42 deaths.")));
+        ScriptedModel model = new ScriptedModel(reply(lookup("compare_lane", "Ahri")), reply(picks("F12")), reply(lines("{Ahri}! 42 deaths.")));
         RoastAgent.Result result = run(model);
         assertNull(result.roast());
-        assertEquals(3, model.requests.size());
-        assertEquals(300, result.inputTokens()); // still counted
+        assertEquals(4, model.requests.size());
+        assertEquals(400, result.inputTokens()); // still counted
     }
 
     @Test
@@ -120,6 +139,7 @@ class RoastAgentTest {
 
     @Test
     void survivesAnOutageAnUnfinishedReplyAndGarbage() {
+        assertNull(run(new ScriptedModel(reply(lookup("compare_lane", "Ahri")), reply(picks("F12")), "down")).roast());
         assertNull(run(new ScriptedModel("down")).roast());
         assertNull(run(new ScriptedModel("{\"status\":\"incomplete\"}")).roast());
         assertNull(run(new ScriptedModel(reply(Map.of("type", "message", "content", List.of(Map.of("text", "I refuse")))))).roast());

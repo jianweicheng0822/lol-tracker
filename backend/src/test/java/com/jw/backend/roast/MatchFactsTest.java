@@ -3,6 +3,8 @@ package com.jw.backend.roast;
 import com.jw.backend.roast.MatchFacts.*;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static com.jw.backend.roast.RoastTestData.*;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -36,6 +38,27 @@ class MatchFactsTest {
         Player katarina = facts.byPuuid("p8").orElseThrow();
         assertEquals(new Snapshot(5000, 60), facts.snapshot(10, katarina).orElseThrow());
         assertEquals(7500, facts.snapshot(15, katarina).orElseThrow().gold());
+    }
+
+    @Test
+    void namesThePlaceFromTheTeamsSide() {
+        assertEquals("in bot lane", MatchFacts.place(12267, 1837, 100));
+        assertEquals("in top lane", MatchFacts.place(1900, 12500, 100));
+        assertEquals("in mid lane", MatchFacts.place(6709, 6552, 100));
+        assertEquals("in the river", MatchFacts.place(5609, 8552, 100));
+        assertEquals("in their own base", MatchFacts.place(3000, 3000, 100));
+        assertEquals("in the enemy base", MatchFacts.place(3000, 3000, 200));
+        assertEquals("in their own jungle", MatchFacts.place(3600, 7000, 100));
+        assertEquals("in the enemy jungle", MatchFacts.place(3600, 7000, 200));
+    }
+
+    @Test
+    void closingFactsTellTheStoryOfTheWholeGame() {
+        assertEquals(List.of("Final score in kills: 16 for us, 39 for them, after 26 minutes", "We took 0 towers, they took 8",
+                "We took 2 dragons, they took 2", "Our 5 players spent 22 minutes dead, added together",
+                "We never led in kills, not once"), RoastTools.closingFacts(facts, 100));
+        // The winners were ahead in gold all game, so there's no comeback to mention
+        assertEquals(4, RoastTools.closingFacts(facts, 200).size());
     }
 
     @Test

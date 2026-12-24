@@ -312,10 +312,10 @@ export async function fetchMatchDetail(matchId: string, region: string) {
 }
 
 /** The AI looks several things up before it answers, so this takes longer than other calls. */
-const ROAST_TIMEOUT_MS = 75_000;
+const ROAST_TIMEOUT_MS = 95_000;
 
 /**
- * Get the "Who threw?" verdict for a match, making it first if nobody has asked for it yet.
+ * Get the "Who threw?" verdict for a match, making it first if nobody has asked for it yet. Needs a login.
  *
  * @param puuid - Whose team to judge; the losing team when empty.
  */

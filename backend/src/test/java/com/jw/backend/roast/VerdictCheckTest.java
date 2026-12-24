@@ -5,6 +5,7 @@ import com.jw.backend.roast.VerdictCheck.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -30,30 +31,42 @@ class VerdictCheckTest {
         ahriLane = idOf(tools.run("compare_lane", "Ahri"), "Ahri finished");
     }
 
+    /** A pick with its line. */
+    private record Entry(String champion, List<String> evidence, Line line) {
+        Accused pick() { return new Accused(champion, evidence); }
+    }
+
     private static String idOf(String text, String start) {
         String line = text.lines().filter(l -> l.contains("] " + start)).findFirst().orElseThrow();
         return line.substring(1, line.indexOf(']'));
     }
 
-    private List<String> check(Accused worst, Accused feeder, Accused tried) {
-        Verdict v = new Verdict(worst, feeder, tried, new Line("Ban {Katarina}.", "禁了{Katarina}。"));
-        return VerdictCheck.problems(v, facts, 100, book, new RuleVerdict(facts, 100));
+    private List<String> check(Entry worst, Entry feeder, Entry tried) {
+        return check(worst, feeder, tried, new Line("Towers: 0 to 8.", "塔0比8。"));
+    }
+
+    private List<String> check(Entry worst, Entry feeder, Entry tried, Line outro) {
+        Picks picks = new Picks(worst.pick(), feeder.pick(), tried.pick());
+        List<String> problems = new ArrayList<>(VerdictCheck.pickProblems(picks, facts, 100, book, new RuleVerdict(facts, 100)));
+        // The writer only gets picks that passed
+        if (problems.isEmpty()) problems.addAll(VerdictCheck.lineProblems(new Lines(worst.line(), feeder.line(), tried.line(), outro), picks, facts, 100, book));
+        return problems;
     }
 
     private List<String> checkWorstLine(String en, String zh) {
-        return check(new Accused("Ahri", List.of(ahriLane), new Line(en, zh)), feeder(), tried());
+        return check(new Entry("Ahri", List.of(ahriLane), new Line(en, zh)), feeder(), tried());
     }
 
-    private Accused worst() {
-        return new Accused("Ahri", List.of(ahriLane), new Line("{Ahri}! 10.5k damage.", "{Ahri}！10484伤害。"));
+    private Entry worst() {
+        return new Entry("Ahri", List.of(ahriLane), new Line("{Ahri}! 10.5k damage.", "{Ahri}！10484伤害。"));
     }
 
-    private Accused feeder() {
-        return new Accused("Alistar", List.of(alistar), new Line("{Alistar}, 11 deaths.", "{Alistar}死了11次。"));
+    private Entry feeder() {
+        return new Entry("Alistar", List.of(alistar), new Line("{Alistar}, 11 deaths.", "{Alistar}死了11次。"));
     }
 
-    private Accused tried() {
-        return new Accused("Graves", List.of(graves), new Line("{Graves}! 7 kills.", "{Graves}！7杀。"));
+    private Entry tried() {
+        return new Entry("Graves", List.of(graves), new Line("{Graves}! 7 kills.", "{Graves}！7杀。"));
     }
 
     private static void assertProblem(List<String> problems, String part) {
@@ -67,21 +80,21 @@ class VerdictCheckTest {
 
     @Test
     void rejectsUnbelievablePicks() {
-        assertProblem(check(new Accused("Katarina", List.of(ahriLane), worst().line()), feeder(), tried()), "on the accused team");
+        assertProblem(check(new Entry("Katarina", List.of(ahriLane), worst().line()), feeder(), tried()), "on the accused team");
         assertProblem(check(worst(), worst(), tried()), "different champions");
         Line shenLine = new Line("{Shen}!", "{Shen}！");
-        assertProblem(check(new Accused("Graves", List.of(graves), tried().line()), feeder(),
-                new Accused("Shen", List.of(ahriSummary), shenLine)), "not a believable worst player");
-        assertProblem(check(worst(), new Accused("Shen", List.of(alistar), shenLine), tried()), "feeder has to be Alistar:");
+        assertProblem(check(new Entry("Graves", List.of(graves), tried().line()), feeder(),
+                new Entry("Shen", List.of(ahriSummary), shenLine)), "not a believable worst player");
+        assertProblem(check(worst(), new Entry("Shen", List.of(alistar), shenLine), tried()), "feeder has to be Alistar:");
     }
 
     @Test
     void rejectsMissingOrMadeUpEvidence() {
         Line line = worst().line();
-        assertProblem(check(new Accused("Ahri", List.of(), line), feeder(), tried()), "Cite evidence");
-        assertProblem(check(new Accused("Ahri", List.of("F999"), line), feeder(), tried()), "doesn't exist");
-        assertProblem(check(new Accused("Ahri", List.of(alistar), line), feeder(), tried()), "isn't about Ahri");
-        assertProblem(check(new Accused("Ahri", List.of(ahriSummary), line), feeder(), tried()), "from a tool call");
+        assertProblem(check(new Entry("Ahri", List.of(), line), feeder(), tried()), "Cite evidence");
+        assertProblem(check(new Entry("Ahri", List.of("F999"), line), feeder(), tried()), "doesn't exist");
+        assertProblem(check(new Entry("Ahri", List.of(alistar), line), feeder(), tried()), "isn't about Ahri");
+        assertProblem(check(new Entry("Ahri", List.of(ahriSummary), line), feeder(), tried()), "from a tool call");
     }
 
     @Test
@@ -111,6 +124,17 @@ class VerdictCheckTest {
         assertProblem(checkWorstLine("{Ahri}, why {", "{Ahri}！"), "stray curly brace");
         assertProblem(checkWorstLine("", "{Ahri}！"), "is empty");
         assertProblem(checkWorstLine("a".repeat(300), "{Ahri}！"), "too long");
+    }
+
+    @Test
+    void theOutroIsAboutThisGameAndBringsANewNumber() {
+        assertProblem(check(worst(), feeder(), tried(), new Line("0 to 8. Ban {Katarina} next game.", "塔0比8。")), "about this game");
+        assertProblem(check(worst(), feeder(), tried(), new Line("0 to 8.", "塔0比8。下把禁了{Katarina}。")), "about this game");
+        assertProblem(check(worst(), feeder(), tried(), new Line("That was sad.", "塔0比8。")), "needs a number");
+        // 10484 is Ahri's damage: true, but not one of the team's facts
+        assertProblem(check(worst(), feeder(), tried(), new Line("10484 damage.", "塔0比8。")), "for the outro");
+        // and the team's facts don't back up a player's line
+        assertProblem(checkWorstLine("{Ahri} was dead for 22 minutes.", "{Ahri}！"), "number 22");
     }
 
     @Test

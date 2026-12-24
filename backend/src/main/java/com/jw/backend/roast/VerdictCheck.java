@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /**
  * Checks the agent's verdict against what it was actually told, before anyone sees it: the
  * accused must be on the team and a believable pick, the evidence must exist and be about them,
- * and every number in a line must come from a fact about that champion.
+ * and every number in a line must come from a fact about that champion (for the outro: about the team).
  */
 final class VerdictCheck {
 
@@ -39,16 +39,21 @@ final class VerdictCheck {
             new Claim("deaths", Pattern.compile("(\\d+) (?:\\w+ )?deaths\\b|died (\\d+) times|(\\d+)死|死了?(\\d+)次"),
                     Pattern.compile("killed \\w+ (\\d+) times|(\\d+) before 10 minutes|(\\d+) between 10|(\\d+) after 20"), Player::deaths),
             new Claim("assists", Pattern.compile("(\\d+) assists\\b|(\\d+)个?助攻"), Pattern.compile("(?!)"), Player::assists));
+    private static final Pattern NEXT_GAME = Pattern.compile("(?i)next (?:game|match|time|one)|下(?:一)?(?:把|局|次|盘)");
     private static final Pattern SCORE = Pattern.compile("\\d+/\\d+/\\d+");
 
-    record Accused(String champion, List<String> evidence, RoastDto.Line line) {}
+    record Accused(String champion, List<String> evidence) {}
 
-    record Verdict(Accused worst, Accused feeder, Accused tried, RoastDto.Line outro) {}
+    /** Who gets which line, decided by the agent. */
+    record Picks(Accused worst, Accused feeder, Accused tried) {}
+
+    /** The jokes, written once the picks are settled. */
+    record Lines(RoastDto.Line worst, RoastDto.Line feeder, RoastDto.Line tried, RoastDto.Line outro) {}
 
     private VerdictCheck() {}
 
-    /** Everything wrong with the verdict, worded for the agent; empty if it holds up. */
-    static List<String> problems(Verdict v, MatchFacts facts, int teamId, FactBook book, RuleVerdict rules) {
+    /** Everything wrong with the picks, worded for the agent; empty if they hold up. */
+    static List<String> pickProblems(Picks v, MatchFacts facts, int teamId, FactBook book, RuleVerdict rules) {
         List<String> problems = new ArrayList<>();
         Player worst = facts.onTeam(teamId, v.worst().champion()).orElse(null);
         Player feeder = facts.onTeam(teamId, v.feeder().champion()).orElse(null);
@@ -73,15 +78,27 @@ final class VerdictCheck {
         checkEvidence(v.worst(), book, true, problems);
         checkEvidence(v.feeder(), book, false, problems);
         checkEvidence(v.tried(), book, false, problems);
-
-        checkLine("worst", v.worst().line(), book.textsAbout(worst.champion()), facts, problems);
-        checkClaims("worst", v.worst().line(), worst, book, problems);
-        checkClaims("feeder", v.feeder().line(), feeder, book, problems);
-        checkClaims("tried", v.tried().line(), tried, book, problems);
-        checkLine("feeder", v.feeder().line(), book.textsAbout(feeder.champion()), facts, problems);
-        checkLine("tried", v.tried().line(), book.textsAbout(tried.champion()), facts, problems);
-        checkLine("outro", v.outro(), book.allTexts(), facts, problems);
         return problems;
+    }
+
+    /** Everything wrong with the jokes, worded for the writer; empty if they hold up. */
+    static List<String> lineProblems(Lines v, Picks picks, MatchFacts facts, int teamId, FactBook book) {
+        List<String> problems = new ArrayList<>();
+        checkPlayerLine("worst", v.worst(), picks.worst(), facts, teamId, book, problems);
+        checkPlayerLine("feeder", v.feeder(), picks.feeder(), facts, teamId, book, problems);
+        checkPlayerLine("tried", v.tried(), picks.tried(), facts, teamId, book, problems);
+        checkLine("outro", v.outro(), book.closing(), facts, problems);
+        for (String text : List.of(v.outro().en(), v.outro().zh())) {
+            if (NEXT_GAME.matcher(text).find()) problems.add("The outro must be about this game. Teammates are random, so there is no next game with them.");
+            if (!text.matches("(?s).*\\d.*")) problems.add("The outro needs a number from the facts for the outro.");
+        }
+        return problems;
+    }
+
+    private static void checkPlayerLine(String field, RoastDto.Line line, Accused pick, MatchFacts facts, int teamId,
+                                        FactBook book, List<String> problems) {
+        checkLine(field, line, book.textsAbout(pick.champion()), facts, problems);
+        checkClaims(field, line, facts.onTeam(teamId, pick.champion()).orElseThrow(), book, problems);
     }
 
     private static void checkEvidence(Accused a, FactBook book, boolean mustLookUp, List<String> problems) {
@@ -160,7 +177,7 @@ final class VerdictCheck {
         }
         if (numberWords.matcher(text).find()) problems.add("Write numbers as digits in the " + where + " line.");
         for (String number : unsupportedNumbers(ONE_VS_NINE.matcher(PLACEHOLDER.matcher(text).replaceAll(" ")).replaceAll(" "), sources)) {
-            problems.add("The number " + number + " in the " + where + " line isn't in any fact about that champion.");
+            problems.add("The number " + number + " in the " + where + " line isn't in any fact " + (where.startsWith("outro") ? "for the outro." : "about that champion."));
         }
     }
 

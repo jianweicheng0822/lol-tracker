@@ -24,6 +24,8 @@ import { COLORS } from "../utils/colors";
 import { teamsWithPlayerFirst } from "../utils/scoreboard";
 import { isRoastable } from "../utils/roast";
 import AppHeader from "../components/AppHeader";
+import AuthModal from "../components/AuthModal";
+import { useAuth } from "../hooks/useAuth";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 
 // Only loaded when someone presses the button
@@ -41,6 +43,8 @@ export default function MatchDetailPage() {
   const [status, setStatus] = useState<"loading" | "error" | "done">("loading");
   const [errorMsg, setErrorMsg] = useState("");
   const [showRoast, setShowRoast] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const { isLoggedIn } = useAuth();
 
   const ddVersion = useDdragonVersion();
   const imgBase = ddragonBase(ddVersion);
@@ -109,7 +113,7 @@ export default function MatchDetailPage() {
                   </span>
                 )}
                 {isRoastable(match) && (
-                  <button onClick={() => setShowRoast(true)} style={styles.roastBtn}>
+                  <button onClick={() => (isLoggedIn ? setShowRoast(true) : setShowLogin(true))} style={styles.roastBtn}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" />
                     </svg>
@@ -118,6 +122,8 @@ export default function MatchDetailPage() {
                 )}
               </div>
             </div>
+            {/* The show is free but needs an account; it starts right after logging in */}
+            {showLogin && <AuthModal onSuccess={() => setShowRoast(true)} onClose={() => setShowLogin(false)} />}
             {showRoast && (
               <Suspense fallback={null}>
                 <RoastShow match={match} region={region!} puuid={myParticipant ? puuid : ""} onClose={closeRoast} />

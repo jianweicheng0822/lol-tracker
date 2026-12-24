@@ -10,7 +10,7 @@
 ![AWS](https://img.shields.io/badge/AWS_EC2-FF9900?style=flat&logo=amazonec2&logoColor=white)
 ![Playwright](https://img.shields.io/badge/Playwright-2EAD33?style=flat&logo=playwright&logoColor=white)
 
-A full-stack League of Legends stats site with AI match coaching: search any player by Riot ID for their rank, match history, champion performance and LP over time. Built with Spring Boot, React and PostgreSQL, and run in production on AWS with automated testing, security scanning and zero-downtime deploys.
+A full-stack League of Legends stats site: search any player by Riot ID for their rank, match history, champion performance and LP over time, and let an AI agent rule on who threw the game. Built with Spring Boot, React and PostgreSQL, and run in production on AWS with automated testing, security scanning and zero-downtime deploys.
 
 **Live:** [https://loltracker.lol](https://loltracker.lol) &nbsp; ![Unique visitors, counted live by the site's own analytics](https://img.shields.io/endpoint?url=https%3A%2F%2Floltracker.lol%2Fapi%2Fstats%2Fvisitors-badge)
 
@@ -26,7 +26,7 @@ A full-stack League of Legends stats site with AI match coaching: search any pla
 - **Its own data pipeline.** A scheduled job records matches and LP for tracked players, building the LP history Riot doesn't provide: 140K+ matches and 35K+ LP snapshots for 1,200+ players so far.
 - **Self-built, bot-filtered usage analytics.** Page views and feature use (player lookups, live games, match details, sign-ups) are recorded in PostgreSQL. Bots, the post-deploy smoke tests and the admins' own browsers are left out, and raw IPs are never stored. An admin page shows visitors, referrers and feature use, and a summary of the day before is emailed every morning. Bot traffic that had nearly doubled reported usage (a script polling the API with a browser user agent) was found and removed, along with requests pages make on their own. A visitor now counts only after a real interaction (scroll, click, tap, key), which leaves out scrapers that drive a real browser; an alert email goes out within 15 minutes of an unusual spike and says whether it looks like people or a scraper. → [Real usage](#real-usage)
 - **An AI agent that has to show its evidence.** "Who threw?" on a match page sends an agent to investigate your team: it picks what to look up (lane matchups, every death, objectives) through function calls, then announces the verdict out loud, from a police lineup of your team to a stamped case report. The server checks each verdict before anyone sees it: every number must come from a fact the agent was given, and the blame must be plausible. If it fails twice or OpenAI is down, rules decide instead. About $0.04 per match, stored so nobody pays twice. → [How it works](#who-threw)
-- **Streaming AI coaching behind a PRO tier.** Match analysis streams from OpenAI over Server-Sent Events. PRO is granted only by signature-verified Stripe webhooks (Stripe runs in test mode, so no real charges).
+- **Streaming AI coaching behind a PRO tier (in testing, admins only).** Match analysis streams from OpenAI over Server-Sent Events. PRO is granted only by signature-verified Stripe webhooks (Stripe runs in test mode, so no real charges).
 
 ## Real usage
 
@@ -60,6 +60,10 @@ What that says: people find the site through search, look up one player and leav
     <td align="center"><b>Champions</b><br><img src="screenshots/champions.png" alt="Per-champion stats" width="400" /></td>
   </tr>
   <tr>
+    <td align="center"><b>Who Threw? The lineup</b><br><img src="screenshots/who-threw-lineup.png" alt="Who threw: the losing team's five champions in a police lineup" width="400" /></td>
+    <td align="center"><b>Who Threw? The case report</b><br><img src="screenshots/who-threw-report.png" alt="Who threw: a stamped case report naming the guilty champion, the accomplice and the one released" width="400" /></td>
+  </tr>
+  <tr>
     <td align="center"><b>Login, PRO &amp; Feedback</b><br><img src="screenshots/modals.png" alt="Login, PRO upgrade and Feedback dialogs side by side" width="400" /></td>
     <td align="center"><b>Mobile</b><br><img src="screenshots/mobile.png" alt="Two phones: player overview and the recent matches list" width="400" /></td>
   </tr>
@@ -83,19 +87,19 @@ What that says: people find the site through search, look up one player and leav
 
 **Multi-Search** — Look up to 5 players at once, or paste lines straight from the champ select chat, to compare ranks, main champions and recent games. The search is kept in the URL, so it can be shared
 
-**Who Threw?** — One button on a match page plays a full-screen show, read aloud by the browser: who threw the game, who fed and who tried their best (on a win: who got carried). English or Chinese. Just for fun: it judges one game, names champions rather than players, and keeps no scores or rankings
+**Who Threw?** — One button on a match page plays a full-screen show, read aloud by the browser: who threw the game, who fed and who tried their best (on a win: who got carried). English by default, or Chinese. Needs a free account. Just for fun: it judges one game, names champions rather than players, and keeps no scores or rankings
 
-**AI Match Analysis** — Click the sparkle button on a match to chat about it. Answers stream in as they're written (Server-Sent Events); the prompt is built on the server from the match data
+**AI Match Analysis** (in testing, visible only to admins and existing subscribers) — Click the sparkle button on a match to chat about it. Answers stream in as they're written (Server-Sent Events); the prompt is built on the server from the match data
 
 **Feedback** — A Feedback button on every page (in the header on wider screens, floating in the corner on phones) sends bug reports and ideas (with the page they came from) straight to the database, and emails each one to the maintainer when `FEEDBACK_NOTIFY_EMAIL` is set. Admins read and resolve them in an inbox reached from the account menu; to everyone else the inbox doesn't exist (404)
 
-**Accounts** — Username/password or Google/Discord sign-in. Signed-in users can change their username and link Google or Discord to an existing account to sign in with it. Without an account, everything except AI coaching and favorites is available
+**Accounts** — Username/password or Google/Discord sign-in. Signed-in users can change their username and link Google or Discord to an existing account to sign in with it. Without an account, everything except "Who threw?" and favorites is available
 
 **Usage Analytics** — Admins see visitors (new and returning), feature use, pages, referrers and recent activity at `/admin/usage`, plus a daily summary email. Events are written in the background, capped per day and kept for 180 days (the visitors in purged events are archived, so the all-time count on the README badge never shrinks). Only what a visitor chose to do counts as feature use: loads the page makes by itself (the home page's leaderboard preview, the live-game check when a player page opens) are marked and skipped, and API calls without the site's visitor id (scripts posing as a browser) are left out. A visitor counts only once the browser reports a real interaction (pointer, key, wheel or touch; events a script dispatches are ignored); the ones that never interact are shown separately as left out. Every 15 minutes the server compares the last hour's new visitors with the week before, and on a spike emails how many interacted, so a scraper and a real rush look different
 
 **Legal pages** — Terms of Service (`/terms`) and Privacy Policy (`/privacy`), linked from a footer on every page along with Riot's required notice
 
-**Subscriptions** — FREE and PRO via Stripe. Everything except AI coaching is free; PRO ($4.99/month) adds AI match coaching. Stripe is in test mode, so checkout takes Stripe's test cards and nothing is actually charged. While PRO is in testing (until the Riot production key is approved), the upgrade banner, the AI button and checkout are shown only to admins and existing subscribers
+**Subscriptions** — FREE and PRO via Stripe. PRO ($4.99/month) adds AI match coaching; everything else is free. Stripe is in test mode, so checkout takes Stripe's test cards and nothing is actually charged. While PRO is in testing (until the Riot production key is approved), the upgrade banner, the AI button and checkout are shown only to admins and existing subscribers, and admins can use the AI chat without subscribing
 
 ## Architecture
 
@@ -182,10 +186,10 @@ The tests were checked to fail when the feature they cover is broken.
 
 | Area | Count | Examples |
 |------|------:|----------|
-| Components | 277 | MatchList, RoastShow, ScoreboardTable, FavoritesList, PerformanceModal, ProfileHeader, OverviewTab, ChampionsTab |
-| Utilities | 112 | `playerInsights`, `trends`, LP conversion and chart axes, URL helpers |
-| Pages and routing | 117 | HomePage, PlayerPage, MatchDetailPage, LeaderboardPage, MultiSearchPage, AdminFeedbackPage, LegalPage |
-| API client | 55 | Token handling, login/register, error parsing |
+| Components | 280 | MatchList, RoastShow, ScoreboardTable, FavoritesList, PerformanceModal, ProfileHeader, OverviewTab, ChampionsTab |
+| Utilities | 120 | `playerInsights`, `trends`, LP conversion and chart axes, URL helpers |
+| Pages and routing | 118 | HomePage, PlayerPage, MatchDetailPage, LeaderboardPage, MultiSearchPage, AdminFeedbackPage, LegalPage |
+| API client | 57 | Token handling, login/register, error parsing, reading the AI stream |
 | Hooks | 29 | `usePageTracking`, `useAuth`, `useBodyScrollLock`, `useIsMobile`, `useTabNavigation`, `useDocumentTitle` |
 
 </details>
@@ -217,7 +221,7 @@ The backend was reviewed by hand, and CodeQL scans the Java, TypeScript and work
 | Account takeover through OAuth | Only provider-verified emails are used to link accounts |
 | Login tokens leaking into logs | After OAuth sign-in the token is passed in the URL fragment (`#token=`), which browsers never send to the server |
 | Getting PRO without paying | PRO is granted only by Stripe webhooks with a verified signature |
-| Running up the OpenAI bill | "Who threw?" needs a free account, and new verdicts are capped at 10 per day per account (by account id, so a new username doesn't help) and 30 per day and 300 per month across the site; past that, the free rule-based verdict is used. A match is paid for once per team, and one account can have 3 requests running at a time. The site-wide counts are in the database, so restarts don't reset them, and if a request can't be counted it isn't made. PRO is free while Stripe is in test mode, so the AI chat is capped on its own: 20 requests per hour per user, 300 per day across the site, and requests are size-checked before they reach OpenAI (at most 20 messages, user messages up to 1,000 characters, only `user`/`assistant` roles so a client can't inject its own system prompt) |
+| Running up the OpenAI bill | "Who threw?" needs a free account, and new verdicts are capped at 10 per day per account (by account id, so a new username doesn't help) and 30 per day and 300 per month across the site; past that, the free rule-based verdict is used. A match is paid for once per team, and one account can have 3 requests running at a time. The site-wide counts are in the database, so restarts don't reset them, and if a request can't be counted it isn't made. The AI chat is capped on its own: 20 requests per hour per user, 300 per day across the site, and requests are size-checked before they reach OpenAI (at most 20 messages, user messages up to 1,000 characters, only `user`/`assistant` roles so a client can't inject its own system prompt) |
 | Feedback spam | 5 messages per hour per IP and 200 per day across the site (counted in the database, so restarts don't reset it), a hidden honeypot field that only bots fill in, and length and email checks |
 | Finding the admin inbox | Admins are listed in `ADMIN_USERNAMES`; the admin API and page answer 404 to everyone else, logged in or not, and the menu link only appears for admins |
 | Leaking the maintainer's email | The notification address and SMTP login live only in server environment variables; the browser never sees them. The email is sent on a background thread, so a slow or failing mail server can't slow down or break a submission |
@@ -226,7 +230,7 @@ The backend was reviewed by hand, and CodeQL scans the Java, TypeScript and work
 | Scrapers driving a real browser through residential proxies | A Cloudflare custom rule challenges the fingerprint of the one seen on Dec 11; usage analytics count a visitor only after a real (trusted) interaction, so such scrapers don't inflate the numbers |
 | Spoofed visitor IPs | The real IP is read from Cloudflare's `CF-Connecting-IP`, and only trusted on requests from Cloudflare's own address ranges |
 | Bypassing Cloudflare by hitting the server's IP | The EC2 security group accepts web traffic only from Cloudflare's address ranges; SSH accepts only the owner's IP, plus the deploy job's runner for the few minutes of a deploy (added and removed through a narrow IAM role over GitHub OIDC, no stored AWS keys); no other ports are open |
-| Surprise cloud bills | An AWS budget emails at 85% and 100% of $50/month (and when the forecast passes $50), and Cost Anomaly Detection emails when any service costs $3 or more above normal; the OpenAI account is prepaid with auto-reload off |
+| Surprise cloud bills | An AWS budget emails at 85% and 100% of $50/month (and when the forecast passes $50), and Cost Anomaly Detection emails when any service costs $3 or more above normal; the OpenAI account is prepaid with auto-reload off and has a hard limit of $15/month |
 | Running the server out of memory via sign-in | Pending sign-ins are capped at 10,000 and expired ones are cleared every minute |
 | Cross-site scripting, clickjacking | React escapes rendered content; CSP, HSTS, `X-Frame-Options: DENY`, `nosniff` and a strict referrer policy are set by nginx |
 | Malicious input | Riot IDs and other values are percent-encoded before they go into Riot API paths, so `../` can't reach a different endpoint; IDs, names and counts are validated, and malformed requests get a 4xx error instead of a 500 |
@@ -385,7 +389,7 @@ Create a `backend/.env` file (or set env vars). The backend uses [spring-dotenv]
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `RIOT_API_KEY` | Yes | — | Riot Games API key |
-| `OPENAI_API_KEY` | Yes | — | OpenAI API key for AI analysis |
+| `OPENAI_API_KEY` | Yes | — | OpenAI API key for the AI features |
 | `JWT_SECRET` | Yes | — | Secret for signing JWTs (min 32 chars; startup fails if missing or shorter) |
 | `REDIS_HOST` | No | `localhost` | Redis host (used for Riot API response caching) |
 | `REDIS_PASSWORD` | No | `changeme` | Redis password (must match the Redis server) |
@@ -409,6 +413,9 @@ Create a `backend/.env` file (or set env vars). The backend uses [spring-dotenv]
 | `FEEDBACK_NOTIFY_EMAIL` | No | — | Where to email new feedback and the daily usage summary; empty means both are only saved to the database |
 | `METRICS_DIGEST_EMAIL` | No | `FEEDBACK_NOTIFY_EMAIL` | Send the daily usage summary somewhere else |
 | `METRICS_ZONE` | No | `America/Denver` | Time zone that usage days and the 08:00 summary follow |
+| `METRICS_DIGEST_CRON` | No | `0 0 8 * * *` | When the daily summary is sent |
+| `METRICS_DAILY_LIMIT` | No | `20000` | Maximum usage events recorded per day |
+| `METRICS_RETENTION_DAYS` | No | `180` | How long usage events are kept |
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | No | — | SMTP login for those emails (Gmail by default; use an App Password, not the account password) |
 | `MAIL_HOST` / `MAIL_PORT` | No | `smtp.gmail.com` / `587` | SMTP server, if not Gmail |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | No | — | Google OAuth credentials (required for Google sign-in) |
@@ -500,6 +507,7 @@ PostgreSQL with Flyway-managed migrations. The schema is validated at startup (`
 | `V12__add_archived_visitors.sql` | Keeps the visitors whose events were purged after 180 days, so the all-time visitor count never shrinks |
 | `V13__add_engaged_events.sql` | Visitors count only after a real interaction: marks past visitors as interacted, except the Dec 11 scraper |
 | `V14__add_match_roasts.sql` | Stores "Who threw?" verdicts and the tokens they used, one per team per match |
+| `V15__add_ai_usage.sql` | Counts paid AI requests per feature per day, so a restart doesn't hand out a fresh allowance |
 
 </details>
 
@@ -528,6 +536,7 @@ lol-tracker/
 │   │   ├── dto/                # Immutable records for API transport
 │   │   ├── metrics/            # Usage analytics: event recording, admin report, daily email
 │   │   ├── roast/              # "Who threw?": agent, lookup tools, verdict check, rule-based fallback
+│   │   ├── seo/                # Page titles and descriptions for search engines, sitemap
 │   │   ├── region/             # Riot region routing/platform mappings
 │   │   ├── util/               # LogSanitizer, PlayerFields (input validation)
 │   │   └── exception/          # Global exception handler + custom exceptions

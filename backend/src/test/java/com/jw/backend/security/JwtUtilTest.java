@@ -1,6 +1,12 @@
 package com.jw.backend.security;
 
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.Test;
+
+import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -85,5 +91,37 @@ class JwtUtilTest {
         JwtUtil util2 = new JwtUtil("aCompletelyDifferentSecretKeyThatIs32Bytes!", EXPIRATION_MS);
         String token = util1.generateToken("user");
         assertFalse(util2.isTokenValid(token));
+    }
+
+    /**
+     * Tokens that unpack to 64 MB (GHSA-j78m-9g88-c867: jjwt unpacks encrypted tokens without a limit).
+     * We only accept signed tokens, so they must be turned away before anything is unpacked.
+     */
+    @Test
+    void isTokenValid_withDecompressionBomb_rejectsItWithoutUnpacking() {
+        byte[] big = new byte[64 * 1024 * 1024];
+        KeyPair rsa = Jwts.SIG.RS256.keyPair().build();
+        String encrypted = Jwts.builder().content(big).compressWith(Jwts.ZIP.DEF)
+                .encryptWith(rsa.getPublic(), Jwts.KEY.RSA_OAEP_256, Jwts.ENC.A256GCM).compact();
+        String signedByAttacker = Jwts.builder().content(big).compressWith(Jwts.ZIP.DEF)
+                .signWith(Keys.hmacShaKeyFor("anAttackersOwnKeyThatIsAlso32BytesLong!!".getBytes(StandardCharsets.UTF_8)))
+                .compact();
+        String unsigned = Jwts.builder().content(big).compressWith(Jwts.ZIP.DEF).compact();
+        JwtUtil util = createUtil();
+
+        // The bomb is real: with its key, reading it takes the full size
+        assertTrue(allocatedBy(() -> Jwts.parser().decryptWith(rsa.getPrivate()).build().parse(encrypted)) > big.length);
+
+        for (String token : new String[]{encrypted, signedByAttacker, unsigned}) {
+            long used = allocatedBy(() -> assertFalse(util.isTokenValid(token)));
+            assertTrue(used < 8 * 1024 * 1024, "used " + used + " bytes");
+        }
+    }
+
+    private static long allocatedBy(Runnable action) {
+        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        action.run();
+        return threads.getCurrentThreadAllocatedBytes() - before;
     }
 }

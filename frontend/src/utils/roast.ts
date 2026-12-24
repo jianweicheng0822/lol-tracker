@@ -108,30 +108,42 @@ export function deathPins(deaths: RoastDeath[]): { left: number; top: number }[]
 export const ROAST_TEXT = {
   en: {
     threw: "Threw the game", carried: "Got carried", fed: "Fed", tried: "Tried their best", deaths: "deaths", solo: "Solo kill", executed: "Executed",
-    yourGame: "Your game", close: "Close", again: "Play again", back: "Back to match", mute: "Mute", unmute: "Unmute",
+    you: "You", moreLanguages: "More languages in development", close: "Close", again: "Play again", back: "Back to match", mute: "Mute", unmute: "Unmute",
     itsYou: "It was you! ", stat: { damage: "Damage", gold: "Gold", deaths: "Deaths" },
     loading: "The AI is going through the evidence...",
     failed: "The judge is out for lunch. Please try again in a minute.",
   },
   zh: {
     threw: "最坑", carried: "躺赢", fed: "送人头", tried: "尽力了", deaths: "阵亡", solo: "单杀", executed: "被处决",
-    yourGame: "你这局", close: "关闭", again: "再来一遍", back: "回到战绩", mute: "静音", unmute: "开声音",
+    you: "你", moreLanguages: "其他语言正在开发中", close: "关闭", again: "再来一遍", back: "回到战绩", mute: "静音", unmute: "开声音",
     itsYou: "就是你！", stat: { damage: "伤害", gold: "经济", deaths: "死亡" },
     loading: "AI 正在翻这局的证据……",
     failed: "法官吃饭去了，过一分钟再试。",
   },
 };
 
-/** What the announcer says while the verdict is being made. */
-export function introLines(lang: RoastLang, myChampion: string | null, minutes: number, win: boolean): [string, string] {
+/** What the announcer says while the team lines up and the verdict is being made. */
+export function introLines(lang: RoastLang, viewerPlayed: boolean, minutes: number, win: boolean): string[] {
   if (lang === "zh") {
     return [
-      `来，看看这一局。${myChampion ? `你玩的${myChampion}，` : ""}${minutes}分钟，${win ? "赢了" : "输了"}。`,
-      win ? "那这局躺赢的是谁呢？" : "那这局最坑的是谁呢？",
+      `来，这局的嫌疑人都到齐了${viewerPlayed ? "，你也在" : ""}。`,
+      `${minutes}分钟，${win ? "赢了" : "输了"}。`,
+      win ? "谁躺赢的，自己站出来。" : "谁干的，自己站出来。",
     ];
   }
   return [
-    `Alright, let's look at this one. ${myChampion ? `You played ${myChampion}. ` : ""}${minutes} minutes. ${win ? "A win." : "A loss."}`,
-    win ? "So who got carried?" : "So who threw this game?",
+    `Alright, the suspects are all here.${viewerPlayed ? " That includes you." : ""}`,
+    `${minutes} minutes. ${win ? "A win." : "A loss."}`,
+    win ? "Whoever got carried, step forward." : "Whoever threw this, step forward.",
   ];
+}
+
+/** The heading above the lineup. */
+export function lineupTitle(lang: RoastLang, minutes: number, win: boolean): [title: string, note: string] {
+  if (lang === "zh") {
+    return win ? ["本局躺赢嫌疑人", `${minutes} 分钟，赢了，但有人是躺着来的`]
+      : ["本局嫌疑人", `案发时长 ${minutes} 分钟，水晶已确认死亡`];
+  }
+  return win ? ["The suspected passengers", `${minutes} minutes. Somebody got carried the whole way.`]
+    : ["The suspects", `${minutes} minutes. One dead Nexus.`];
 }

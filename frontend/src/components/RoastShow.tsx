@@ -10,7 +10,7 @@ import type { MatchDetail } from "../types";
 import { championIconUrl, ddragonBase, useDdragonVersion } from "../utils/ddragon";
 import { championDisplayName, useChampionNames } from "../utils/champion";
 import {
-  deathPauseMs, deathPins, fillChampions, introLines, ROAST_TEXT, savedRoastLang, saveRoastLang,
+  deathPauseMs, deathPins, fillChampions, introLines, lineupTitle, ROAST_TEXT, savedRoastLang, saveRoastLang,
   type Roast, type RoastDeath, type RoastLang, type RoastPick,
 } from "../utils/roast";
 import { ZH_NICKNAMES } from "../utils/championNicknames";
@@ -27,8 +27,8 @@ type Props = {
 };
 
 type Scene =
-  | { kind: "intro" }
-  | { kind: "cards"; lit: number }
+  /** The team lined up as suspects; `lit` is who the light is on, or -1 while they walk in. */
+  | { kind: "lineup"; lit: number }
   | { kind: "worst" | "tried" | "finale"; roast: Roast }
   /** `shown` counts the deaths revealed so far. */
   | { kind: "feeder"; pick: RoastPick; shown: number }
@@ -58,7 +58,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
   const [chineseNames, setChineseNames] = useState<Record<string, string>>({});
   const [lang, setLang] = useState<RoastLang>(savedRoastLang);
   const [muted, setMuted] = useState(false);
-  const [scene, setScene] = useState<Scene>({ kind: "intro" });
+  const [scene, setScene] = useState<Scene>({ kind: "lineup", lit: -1 });
   const [caption, setCaption] = useState("");
   const [audio] = useState(() => new RoastAudio());
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -72,7 +72,9 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
     return match.participants.filter((p) => p.teamId === teamId);
   }, [match, me]);
   const win = team[0]?.win ?? false;
+  const minutes = Math.floor(match.gameDurationSec / 60);
   const text = ROAST_TEXT[lang];
+  const [title, note] = lineupTitle(lang, minutes, win);
 
   // The show runs for a minute; names that load meanwhile should be used without restarting it
   const nameOf = useCallback(
@@ -106,7 +108,8 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
       await say((kind === "worst" && isMe ? t.itsYou : "") + fillChampions(pick.line[lang], name));
     };
 
-    setScene({ kind: "intro" });
+    setScene({ kind: "lineup", lit: -1 });
+    setCaption("");
     // Let the Chinese names arrive first; they're cached after the first time
     if (lang === "zh") {
       const loaded = loadChineseNames(version).then((names) => {
@@ -116,19 +119,17 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
       await Promise.race([loaded, wait(1200)]);
     }
     if (stopped()) return;
-    const [opening, question] = introLines(lang, me ? name(me.championName) : null,
-      Math.floor(match.gameDurationSec / 60), win);
-    await say(opening);
-    if (stopped()) return;
-    setScene({ kind: "cards", lit: -1 });
-    await say(question);
+    for (const line of introLines(lang, !!me, minutes, win)) {
+      if (stopped()) return;
+      await say(line);
+    }
 
     // Drum roll until the verdict is in
     let lit = 0;
     for (; !roast && !failed; lit++) {
       if (stopped()) return;
       setCaption(t.loading);
-      setScene({ kind: "cards", lit: lit % 5 });
+      setScene({ kind: "lineup", lit: lit % 5 });
       audio.tick();
       await wait(190);
     }
@@ -147,7 +148,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
     const total = 20 + ((((target - lit - 20) % 5) + 5) % 5);
     for (let i = 0; i <= total; i++) {
       if (stopped()) return;
-      setScene({ kind: "cards", lit: (lit + i) % 5 });
+      setScene({ kind: "lineup", lit: (lit + i) % 5 });
       audio.tick();
       await wait(55 + (i / total) ** 3 * 330);
     }
@@ -176,7 +177,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
     if (stopped()) return;
     setScene({ kind: "finale", roast: r });
     await say(fillChampions(r.outro[lang], name));
-  }, [audio, lang, match, me, puuid, region, team, version, win]);
+  }, [audio, lang, match, me, minutes, puuid, region, team, version, win]);
 
   const stop = useCallback(() => {
     run.current++;
@@ -223,35 +224,38 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
   return (
     <div className={`roast roast--${lang}`} role="dialog" aria-modal="true" aria-label={win ? "Who got carried?" : "Who threw?"}>
       <div className={`roast__stage${scene.kind === "worst" ? " roast__stage--shake" : ""}`} key={scene.kind}>
-        {scene.kind === "intro" && (
+        {scene.kind === "lineup" && (
           <>
-            {me && <div className="roast__bg" style={{ backgroundImage: art("splash", me.championName) }} />}
-            <div className="roast__shade" />
-            {me && (
-              <div className="roast__kda">
-                <small>{text.yourGame}</small>
-                {[me.kills, me.deaths, me.assists].map((n, i) => (
-                  <span key={i} style={{ animationDelay: `${0.35 + i * 0.28}s` }}>{i > 0 && "/"}{n}</span>
-                ))}
-              </div>
-            )}
+            <div className="roast__wall" />
+            <h2 className="roast__title">{title}<small>{note}</small></h2>
+            <div className={`roast__lineup${scene.lit >= 0 ? " is-searching" : ""}`}>
+              {team.map((p, i) => (
+                <div
+                  key={p.puuid || p.championName}
+                  className={`roast__suspect${scene.lit === i ? " is-on" : ""}`}
+                  style={{ animationDelay: `${0.7 + i * 0.28}s` }}
+                >
+                  <div style={{ backgroundImage: art("loading", p.championName) }} />
+                  <p>{nameOf(p.championName)}<small>{p === me ? text.you : `#${i + 1}`}</small></p>
+                </div>
+              ))}
+            </div>
+            <div className="roast__flash" />
           </>
         )}
 
-        {(scene.kind === "cards" || scene.kind === "finale") && (
+        {scene.kind === "finale" && (
           <div className="roast__cards">
             {team.map((p, i) => {
-              const r = scene.kind === "finale" ? scene.roast : null;
-              const label = !r ? null
-                : p.championName === r.worst.champion ? { cls: "worst", text: r.win ? text.carried : text.threw }
+              const r = scene.roast;
+              const label = p.championName === r.worst.champion ? { cls: "worst", text: r.win ? text.carried : text.threw }
                 : p.championName === r.feeder?.champion ? { cls: "feeder", text: text.fed }
                 : p.championName === r.tried.champion ? { cls: "tried", text: text.tried }
                 : null;
-              const on = scene.kind === "cards" && scene.lit === i;
               return (
                 <div
                   key={p.puuid || p.championName}
-                  className={`roast__card${on ? " is-on" : ""}${r ? " is-lit" : ""}${label ? ` is-${label.cls}` : ""}`}
+                  className={`roast__card${label ? ` is-${label.cls}` : ""}`}
                   style={{ animationDelay: `${i * 0.07}s`, backgroundImage: art("loading", p.championName) }}
                 >
                   {label && <span className={`roast__tag roast__tag--${label.cls}`}>{label.text}</span>}
@@ -297,6 +301,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
         <button onClick={switchLang} lang={lang === "en" ? "zh" : "en"}>{lang === "en" ? "中文" : "English"}</button>
         <button onClick={toggleMute}>{muted ? text.unmute : text.mute}</button>
         <button ref={closeRef} onClick={onClose}>{text.close}</button>
+        {(scene.kind === "lineup" || finished) && <p>{text.moreLanguages}</p>}
       </div>
     </div>
   );

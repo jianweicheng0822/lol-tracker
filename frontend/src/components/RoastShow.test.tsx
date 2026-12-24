@@ -68,7 +68,9 @@ describe("RoastShow", () => {
 
   it("plays every scene and ends with the whole team", async () => {
     show();
-    await runUntil(/You played Ahri/);
+    await runUntil(/That includes you/);
+    expect(screen.getByRole("heading", { name: /suspected passengers/ })).toBeInTheDocument();
+    expect(screen.getByText("You")).toBeInTheDocument();
     await runUntil("Garen spun in circles.");
     expect(screen.getByText("Got carried")).toBeInTheDocument();
     expect(screen.getByText("20.0k")).toBeInTheDocument();
@@ -85,6 +87,12 @@ describe("RoastShow", () => {
     expect(screen.getByText("Ban Garen.")).toBeInTheDocument(); // the last joke stays up
     expect(screen.getByText("Tried their best")).toBeInTheDocument();
     expect(fetchRoast).toHaveBeenCalledExactlyOnceWith("NA1_1234567890", "NA", "p1");
+  });
+
+  it("has nobody marked as you when opened from a plain link", async () => {
+    show("");
+    await runUntil("Alright, the suspects are all here.");
+    expect(screen.queryByText("You")).not.toBeInTheDocument();
   });
 
   it("tells you when it was you", async () => {
@@ -119,9 +127,11 @@ describe("RoastShow", () => {
 
   it("switches to Chinese without asking for a new verdict", async () => {
     show();
-    await runUntil(/You played Ahri/);
+    await runUntil(/That includes you/);
     fireEvent.click(screen.getByRole("button", { name: "中文" }));
-    await runUntil(/你玩的阿狸/);
+    await runUntil(/你也在/);
+    expect(screen.getByRole("heading", { name: /本局躺赢嫌疑人/ })).toBeInTheDocument();
+    expect(screen.getByText("其他语言正在开发中")).toBeInTheDocument();
     await runUntil("盖伦 spun in circles.（中文）");
     expect(fetchRoast).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem("lol_tracker_roast_lang")).toBe("zh");

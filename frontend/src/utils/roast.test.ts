@@ -1,5 +1,5 @@
 import { makeMatchDetail } from "../test/fixtures";
-import { deathPauseMs, deathPins, fillChampions, introLines, isRoastable, savedRoastLang, saveRoastLang, speakable } from "./roast";
+import { deathPauseMs, deathPins, fillChampions, introLines, isRoastable, lineupTitle, savedRoastLang, saveRoastLang, speakable } from "./roast";
 import { readingTimeMs } from "./roastAudio";
 
 describe("isRoastable", () => {
@@ -23,11 +23,13 @@ describe("text", () => {
   });
 
   it("asks a different question after a win, and copes without a viewer", () => {
-    expect(introLines("en", "Ahri", 26, false)).toEqual([
-      "Alright, let's look at this one. You played Ahri. 26 minutes. A loss.", "So who threw this game?",
+    expect(introLines("en", true, 26, false)).toEqual([
+      "Alright, the suspects are all here. That includes you.", "26 minutes. A loss.", "Whoever threw this, step forward.",
     ]);
-    expect(introLines("en", null, 26, true)[1]).toBe("So who got carried?");
-    expect(introLines("zh", null, 26, false)[0]).toBe("来，看看这一局。26分钟，输了。");
+    expect(introLines("en", false, 26, true)[2]).toBe("Whoever got carried, step forward.");
+    expect(introLines("zh", false, 26, false)).toEqual(["来，这局的嫌疑人都到齐了。", "26分钟，输了。", "谁干的，自己站出来。"]);
+    expect(lineupTitle("zh", 26, true)[0]).toBe("本局躺赢嫌疑人");
+    expect(lineupTitle("zh", 26, false)).toEqual(["本局嫌疑人", "案发时长 26 分钟，水晶已确认死亡"]);
   });
 
   it("gives longer lines more time", () => {

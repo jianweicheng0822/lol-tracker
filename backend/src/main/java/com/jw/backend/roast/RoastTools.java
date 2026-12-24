@@ -14,8 +14,11 @@ final class RoastTools {
     private final int teamId;
     private final FactBook book;
     private final List<String> champions;
+    private final Map<Integer, ItemNames.Item> items;
 
-    RoastTools(MatchFacts facts, int teamId, FactBook book) {
+    /** @param items the item names of the patch; empty when unknown */
+    RoastTools(MatchFacts facts, int teamId, FactBook book, Map<Integer, ItemNames.Item> items) {
+        this.items = items;
         this.facts = facts;
         this.teamId = teamId;
         this.book = book;
@@ -51,6 +54,13 @@ final class RoastTools {
         }
         int deadMinutes = facts.team(teamId).stream().mapToInt(Player::secondsDead).sum() / 60;
         if (deadMinutes >= 5) lines.add("Our 5 players spent %d minutes dead, added together".formatted(deadMinutes));
+        int wards = facts.team(teamId).stream().mapToInt(p -> p.extras().controlWards()).sum();
+        int enemyWards = facts.team(enemy).stream().mapToInt(p -> p.extras().controlWards()).sum();
+        if (wards + enemyWards > 0) lines.add("Control wards (真眼) bought: %d by us, %d by them".formatted(wards, enemyWards));
+        for (Player p : facts.team(enemy)) {
+            if (p.extras().pentas() + p.extras().quadras() > 0) lines.add("Their " + p.champion() + " got " + multiKills(p.extras()) + " on us");
+            if (p.extras().stolen() > 0) lines.add("Their %s stole %d dragons, Barons or Heralds from us".formatted(p.champion(), p.extras().stolen()));
+        }
         if (!facts.hasTimeline()) return lines;
 
         if (!win) lines.add(lastLead(facts, teamId));
@@ -95,6 +105,7 @@ final class RoastTools {
                 tool("compare_lane", "Compare a player with their lane opponent: gold and CS at 10 and 15 minutes, final gold and damage, and how often they killed each other.", true),
                 tool("get_deaths", "Every death of a player: when, where, who killed them, how many helped, and what the enemy took right after.", true),
                 tool("get_early_impact", "Kills a player took part in before 15 minutes, by victim. Use it to see whether a jungler or support helped the lanes.", true),
+                tool("get_extras", "What a player ended the game with: finished items, leftovers and empty slots, control wards bought, triple to penta kills, objectives stolen.", true),
                 tool("get_objectives", "Dragons, Barons and Rift Heralds taken by each team, with times.", false));
     }
 
@@ -115,6 +126,7 @@ final class RoastTools {
             case "compare_lane" -> compareLane(p);
             case "get_deaths" -> deaths(p);
             case "get_early_impact" -> earlyImpact(p);
+            case "get_extras" -> extras(p);
             default -> "Unknown tool.";
         };
     }
@@ -181,6 +193,42 @@ final class RoastTools {
         String text = p.champion() + " took part in " + count + " kills before 15 minutes";
         if (count > 0) text += ": " + victims;
         return book.add(true, text, p.champion());
+    }
+
+    private String extras(Player p) {
+        Extras mine = p.extras();
+        Player o = facts.laneOpponent(p).orElse(null);
+        List<String> lines = new ArrayList<>();
+        if (!items.isEmpty() && !mine.items().isEmpty()) {
+            List<ItemNames.Item> held = mine.items().stream().map(items::get).filter(Objects::nonNull).toList();
+            List<String> big = held.stream().filter(ItemNames.Item::big).map(ItemNames.Item::toString).toList();
+            String text = p.champion() + " ended the game with " + big.size() + " finished big items" + (big.isEmpty() ? "" : ": " + String.join(", ", big));
+            if (o != null && !o.extras().items().isEmpty()) {
+                text += "; lane opponent " + o.champion() + " had " + o.extras().items().stream().map(items::get)
+                        .filter(i -> i != null && i.big()).count();
+            }
+            lines.add(book.add(true, text, p.champion()));
+            held.stream().filter(ItemNames.Item::starter).findFirst().filter(i -> facts.durationMin() >= 20).ifPresent(i ->
+                    lines.add(book.add(true, p.champion() + " still had the starting item " + i + " when the game ended after "
+                            + facts.durationMin() + " minutes", p.champion())));
+            int empty = 6 - mine.items().size();
+            if (empty > 0) lines.add(book.add(true, p.champion() + " ended with " + empty + " empty item slots", p.champion()));
+        }
+        lines.add(book.add(true, p.champion() + " bought " + mine.controlWards() + " control wards (真眼)"
+                + (o == null ? "" : "; lane opponent " + o.champion() + " bought " + o.extras().controlWards()), p.champion()));
+        String multi = multiKills(mine);
+        if (multi != null) lines.add(book.add(true, p.champion() + " got " + multi, p.champion()));
+        if (mine.stolen() > 0) {
+            lines.add(book.add(true, p.champion() + " stole " + mine.stolen() + " dragons, Barons or Heralds from the enemy", p.champion()));
+        }
+        return String.join("\n", lines);
+    }
+
+    /** The player's best multikill, e.g. "1 quadra kill (四杀)", or null. */
+    private static String multiKills(Extras e) {
+        if (e.pentas() > 0) return e.pentas() + " penta kill (五杀)";
+        if (e.quadras() > 0) return e.quadras() + " quadra kill (四杀)";
+        return e.triples() > 0 ? e.triples() + " triple kill (三杀)" : null;
     }
 
     private String objectives() {

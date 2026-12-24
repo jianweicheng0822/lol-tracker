@@ -17,7 +17,7 @@ final class RoastTestData {
     private RoastTestData() {}
 
     static String detailJson(int queueId, int durationSec) {
-        return MAPPER.writeValueAsString(Map.of("info", Map.of("queueId", queueId, "gameDuration", durationSec,
+        return MAPPER.writeValueAsString(Map.of("info", Map.of("queueId", queueId, "gameDuration", durationSec, "gameVersion", "16.24.1.1",
                 "teams", List.of(team(100, 0, 2), team(200, 8, 2)), "participants", List.of(
                 player(1, "Shen", "TOP", 1, 5, 8, 10200, 8500), player(2, "Graves", "JUNGLE", 7, 6, 5, 18700, 12000),
                 player(3, "Ahri", "MIDDLE", 2, 9, 1, 10484, 9000), player(4, "Draven", "BOTTOM", 5, 8, 1, 15400, 11000),
@@ -37,7 +37,10 @@ final class RoastTestData {
                 Map.entry("teamId", id <= 5 ? 100 : 200), Map.entry("kills", k), Map.entry("deaths", d),
                 Map.entry("assists", a), Map.entry("goldEarned", gold), Map.entry("totalDamageDealtToChampions", damage),
                 Map.entry("totalMinionsKilled", 150), Map.entry("neutralMinionsKilled", 10),
-                Map.entry("visionScore", 20), Map.entry("totalTimeSpentDead", 264), Map.entry("win", id > 5));
+                Map.entry("visionScore", 20), Map.entry("totalTimeSpentDead", 264),
+                Map.entry("item0", 1056), Map.entry("item1", id == 3 ? 0 : 3157), Map.entry("item2", 3157), Map.entry("item3", 1028),
+                Map.entry("visionWardsBoughtInGame", id == 3 ? 0 : 2), Map.entry("tripleKills", id == 8 ? 2 : 0),
+                Map.entry("quadraKills", id == 8 ? 1 : 0), Map.entry("objectivesStolen", id == 7 ? 1 : 0), Map.entry("win", id > 5));
     }
 
     /**
@@ -69,6 +72,19 @@ final class RoastTestData {
             frames.add(Map.of("timestamp", minute * 60_000 + 20, "participantFrames", players, "events", events));
         }
         return MAPPER.writeValueAsString(Map.of("info", Map.of("frames", frames)));
+    }
+
+    static final Map<Integer, ItemNames.Item> ITEMS = Map.of(1056, new ItemNames.Item("Doran's Ring", "多兰之戒", false),
+            3157, new ItemNames.Item("Zhonya's Hourglass", "中娅沙漏", true), 1028, new ItemNames.Item("Ruby Crystal", "红水晶", false));
+
+    /** Item names without the network. */
+    static ItemNames itemNames() {
+        return new ItemNames(MAPPER) {
+            @Override
+            public Map<Integer, Item> forVersion(String gameVersion) {
+                return ITEMS;
+            }
+        };
     }
 
     static JsonNode json(String text) {

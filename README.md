@@ -134,7 +134,7 @@ The React app is built into the Spring Boot image and served by it, so one conta
 ```mermaid
 flowchart LR
     Match["Match data +<br/>timeline"] --> Agent["Agent<br/>(OpenAI)"]
-    Agent -->|"looks up lanes, deaths,<br/>early kills, objectives"| Tools["Lookup tools<br/>(numbered facts)"]
+    Agent -->|"looks up lanes, deaths, items,<br/>early kills, objectives"| Tools["Lookup tools<br/>(numbered facts)"]
     Tools --> Agent
     Agent -->|"verdict + evidence ids"| Check{"Server check"}
     Check -->|"rejected: 1 retry"| Agent
@@ -143,7 +143,7 @@ flowchart LR
     Rules --> Store
 ```
 
-- **The agent decides what to look at.** It gets one line per player, then calls tools for whatever it finds suspicious: at most 8 lookups and 7 model calls per match, and no new call after 30 seconds.
+- **The agent decides what to look at.** It gets one line per player, then calls tools for whatever it finds suspicious: at most 12 lookups and 7 model calls per match, and no new call after 30 seconds.
 - **Its claims are checked.** Every fact it is told has an id. A verdict is rejected if it cites a fact that doesn't exist or is about someone else, contains a number that isn't in the facts about that champion (or gives a player the wrong kills or deaths), or blames a player the stats clear. This checks numbers and evidence, not the wording of the jokes.
 - **It always answers.** With OpenAI down or a limit reached, a rule-based verdict (each player against their lane opponent) takes over.
 - **A cheap model investigates, a strong one writes the jokes.** GPT-6 Luna finds the culprit, GPT-6.3 Astra writes the lines: about $0.04 per match, stored so it is paid once. Two people opening the same match at once share one verdict.

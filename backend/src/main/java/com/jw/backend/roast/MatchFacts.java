@@ -18,9 +18,15 @@ public final class MatchFacts {
     static final int FOLLOW_UP_SEC = 60;
 
     public record Player(int id, String puuid, String champion, String role, int teamId, int kills, int deaths,
-                         int assists, int damage, int cs, int gold, int vision, int secondsDead, boolean win) {
+                         int assists, int damage, int cs, int gold, int vision, int secondsDead, Extras extras, boolean win) {
         boolean isSupport() { return "UTILITY".equals(role); }
     }
+
+    /**
+     * @param items the item ids in the 6 slots at the end; empty slots are left out
+     * @param stolen dragons, Barons and Heralds taken from under the other team
+     */
+    public record Extras(List<Integer> items, int controlWards, int triples, int quadras, int pentas, int stolen) {}
 
     /** @param x,y where the victim fell, in Riot's map units: (0, 0) is the blue base corner */
     public record Kill(int second, int killerId, int victimId, List<Integer> assistIds, int x, int y) {}
@@ -34,6 +40,7 @@ public final class MatchFacts {
     private final String matchId;
     private final int queueId;
     private final int durationSec;
+    private final String gameVersion;
     private final List<Player> players = new ArrayList<>();
     private final List<Kill> kills = new ArrayList<>();
     private final List<Objective> objectives = new ArrayList<>();
@@ -51,6 +58,7 @@ public final class MatchFacts {
         JsonNode info = detail.path("info");
         this.queueId = info.path("queueId").asInt(0);
         this.durationSec = info.path("gameDuration").asInt(0);
+        this.gameVersion = info.path("gameVersion").asText("");
         int index = 0;
         for (JsonNode p : info.path("participants")) {
             index++;
@@ -60,7 +68,7 @@ public final class MatchFacts {
                     p.path("assists").asInt(0), p.path("totalDamageDealtToChampions").asInt(0),
                     p.path("totalMinionsKilled").asInt(0) + p.path("neutralMinionsKilled").asInt(0),
                     p.path("goldEarned").asInt(0), p.path("visionScore").asInt(0),
-                    p.path("totalTimeSpentDead").asInt(0), p.path("win").asBoolean(false)));
+                    p.path("totalTimeSpentDead").asInt(0), extras(p), p.path("win").asBoolean(false)));
         }
         for (JsonNode t : info.path("teams")) {
             Map<String, Integer> counts = new HashMap<>();
@@ -71,6 +79,19 @@ public final class MatchFacts {
         }
         this.hasTimeline = timeline != null && timeline.path("info").path("frames").size() > 0;
         if (hasTimeline) readTimeline(timeline.path("info").path("frames"));
+    }
+
+    private static Extras extras(JsonNode p) {
+        List<Integer> items = new ArrayList<>();
+        for (int slot = 0; slot < 6; slot++) {
+            int id = p.path("item" + slot).asInt(0);
+            if (id != 0) items.add(id);
+        }
+        // Riot counts every triple inside a quadra too, so only the best one is worth telling
+        int pentas = p.path("pentaKills").asInt(0);
+        int quadras = pentas > 0 ? 0 : p.path("quadraKills").asInt(0);
+        int triples = pentas + quadras > 0 ? 0 : p.path("tripleKills").asInt(0);
+        return new Extras(items, p.path("visionWardsBoughtInGame").asInt(0), triples, quadras, pentas, p.path("objectivesStolen").asInt(0));
     }
 
     private void readTimeline(JsonNode frames) {
@@ -123,6 +144,7 @@ public final class MatchFacts {
 
     public String matchId() { return matchId; }
     public int durationSec() { return durationSec; }
+    public String gameVersion() { return gameVersion; }
     public int durationMin() { return durationSec / 60; }
     public List<Player> players() { return players; }
     public List<Kill> kills() { return kills; }

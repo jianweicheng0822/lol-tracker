@@ -200,15 +200,26 @@ public class RiotApiService {
         String cached = getCached(cacheKey);
         if (cached != null) return cached;
 
+        String result;
+        try {
+            result = requestMatchDetail(baseUrl, matchId);
+        } catch (ResourceAccessException e) {
+            // Usually an idle connection Riot had already closed: worth one more try
+            log.warn("Match lookup failed for {}, trying again: {}", LogSanitizer.clean(matchId), e.getMessage());
+            result = requestMatchDetail(baseUrl, matchId);
+        }
+
+        putCached(cacheKey, result, ttlMs);
+        return result;
+    }
+
+    private String requestMatchDetail(String baseUrl, String matchId) {
         riotRateLimiter.acquire();
-        String result = getClient(baseUrl).get()
+        return getClient(baseUrl).get()
                 .uri("/lol/match/v5/matches/{matchId}", matchId)
                 .header("X-Riot-Token", apiKey)
                 .retrieve()
                 .body(String.class);
-
-        putCached(cacheKey, result, ttlMs);
-        return result;
     }
 
     /** Leave this much of the Riot budget to people loading pages. */

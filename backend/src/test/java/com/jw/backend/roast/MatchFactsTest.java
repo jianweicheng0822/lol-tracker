@@ -56,9 +56,10 @@ class MatchFactsTest {
     void closingFactsTellTheStoryOfTheWholeGame() {
         assertEquals(List.of("Final score in kills: 16 for us, 39 for them, after 26 minutes", "We took 0 towers, they took 8",
                 "We took 2 dragons, they took 2", "Our 5 players spent 22 minutes dead, added together",
-                "We never led in kills, not once"), RoastTools.closingFacts(facts, 100));
+                "Control wards (真眼) bought: 8 by us, 10 by them", "Their Zac stole 1 dragons, Barons or Heralds from us",
+                "Their Katarina got 1 quadra kill (四杀) on us", "We never led in kills, not once"), RoastTools.closingFacts(facts, 100));
         // The winners were ahead in gold all game, so there's no comeback to mention
-        assertEquals(4, RoastTools.closingFacts(facts, 200).size());
+        assertEquals(5, RoastTools.closingFacts(facts, 200).size());
     }
 
     @Test

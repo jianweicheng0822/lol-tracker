@@ -11,15 +11,25 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
+import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.jw.backend.region.RiotRegion;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
 @ExtendWith(MockitoExtension.class)
 class RiotApiServiceTest {
 
@@ -37,6 +47,20 @@ class RiotApiServiceTest {
         // Fake clock: draining the limiter below moves time forward instead of really waiting
         riotRateLimiter = new RiotRateLimiter(new FakeRateLimiterTime());
         riotApiService = new RiotApiService("fake-api-key", new ObjectMapper(), redisTemplate, riotRateLimiter);
+    }
+
+    @Test
+    void getMatchDetail_triesAgainAfterADroppedConnection() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        String url = "https://americas.api.riotgames.com";
+        RestClient.Builder builder = RestClient.builder().baseUrl(url);
+        MockRestServiceServer riot = MockRestServiceServer.bindTo(builder).build();
+        riot.expect(requestTo(url + "/lol/match/v5/matches/NA1_1")).andRespond(withException(new IOException("connection reset")));
+        riot.expect(requestTo(url + "/lol/match/v5/matches/NA1_1")).andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        ReflectionTestUtils.setField(riotApiService, "clientCache", new ConcurrentHashMap<>(Map.of(url, builder.build())));
+
+        assertEquals("{}", riotApiService.getMatchDetail("NA1_1", RiotRegion.NA));
+        riot.verify();
     }
 
     // -- Match detail parsing --

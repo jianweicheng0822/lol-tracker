@@ -63,7 +63,8 @@ public class RoastWriter {
             one: never read out damage or gold like 10484. A line that lists stats is a report, and a report is a failure.
             - Each joke must be about what this player did in this game, and someone who hears only this line must get it \
             at once. Good targets: where and to whom they died, how the lane opponent did, who they were teamed with, how \
-            little anyone noticed them. No riddles, no abstract metaphors.
+            little anyone noticed them, what they still had in their bag at the end (a Doran's ring at 26 minutes!), \
+            control wards nobody bought. Use a different kind of fact for each player. No riddles, no abstract metaphors.
             - Fill ideas first: for worst, feeder, tried and outro, 3 different jokes each, in Chinese. Then use the one \
             friends would laugh at most. Use a different kind of joke for each player.
             - tried must be as funny as worst. The joke is how unfair it was: they did the work, the team wasted it (or, \
@@ -80,7 +81,7 @@ public class RoastWriter {
             statements, "happier to see you than minions".
             - Roast the play, never the person: no insults about intelligence, identity, health or real life, no \
             swearing, no telling anyone to quit or uninstall.
-            - Never invent anything the facts don't say: no missed skill shots, no wards, no chat messages. \
+            - Never invent anything the facts don't say: no missed skill shots, no wards except the control wards in the facts, no chat messages. \
             Say "solo kill" (单杀) only when the fact says solo. Vision score is a score, not a number of wards.
             - Every number must come from a fact about that champion (in the outro: from FOR THE OUTRO ONLY), copied exactly or shortened like 20.5k. \
             Write numbers as digits. Do not calculate new numbers.
@@ -145,9 +146,9 @@ public class RoastWriter {
         String tried = picks.tried().champion();
         return String.join("\n",
                 tools.overview(),
-                "", "WORST: " + worst, tools.run("compare_lane", worst), tools.run("get_deaths", worst),
-                "", "FEEDER: " + feeder, tools.run("get_deaths", feeder),
-                "", "TRIED: " + tried, tools.run("compare_lane", tried), tools.run("get_early_impact", tried),
+                "", "WORST: " + worst, tools.run("compare_lane", worst), tools.run("get_deaths", worst), tools.run("get_extras", worst),
+                "", "FEEDER: " + feeder, tools.run("get_deaths", feeder), tools.run("get_extras", feeder),
+                "", "TRIED: " + tried, tools.run("compare_lane", tried), tools.run("get_early_impact", tried), tools.run("get_extras", tried),
                 "", "THE TONE, from other games (don't copy these jokes):",
                 EXAMPLES.get(Math.floorMod(variant, EXAMPLES.size())),
                 "outro: " + OUTRO_EXAMPLES.get(Math.floorMod(variant / 7, OUTRO_EXAMPLES.size())));

@@ -25,7 +25,7 @@ public class RoastAgent {
     private static final Logger log = LoggerFactory.getLogger(RoastAgent.class);
 
     static final int MAX_TURNS = 7;
-    static final int MAX_TOOL_CALLS = 8;
+    static final int MAX_TOOL_CALLS = 12;
     /** No new model call starts after this. */
     static final long DEADLINE_MS = 30_000;
     /** No writer call starts after this, so an answer comes before Cloudflare gives up at 100 seconds. */
@@ -59,13 +59,15 @@ public class RoastAgent {
     private final ObjectMapper objectMapper;
     private final String model;
     private final RoastWriter writer;
+    private final ItemNames itemNames;
 
-    public RoastAgent(ResponsesClient client, ObjectMapper objectMapper, RoastWriter writer,
+    public RoastAgent(ResponsesClient client, ObjectMapper objectMapper, RoastWriter writer, ItemNames itemNames,
                       @Value("${openai.model:gpt-6-luna}") String model) {
         this.client = client;
         this.objectMapper = objectMapper;
         this.model = model;
         this.writer = writer;
+        this.itemNames = itemNames;
     }
 
     /** @param roast null when the agent failed; the tokens were spent either way */
@@ -73,7 +75,7 @@ public class RoastAgent {
 
     public Result investigate(MatchFacts facts, int teamId) {
         FactBook book = new FactBook();
-        RoastTools tools = new RoastTools(facts, teamId, book);
+        RoastTools tools = new RoastTools(facts, teamId, book, itemNames.forVersion(facts.gameVersion()));
         RuleVerdict rules = new RuleVerdict(facts, teamId);
         long start = System.currentTimeMillis();
         long deadline = start + DEADLINE_MS;

@@ -23,7 +23,7 @@ class VerdictCheckTest {
 
     @BeforeEach
     void lookThingsUp() {
-        RoastTools tools = new RoastTools(facts, 100, book);
+        RoastTools tools = new RoastTools(facts, 100, book, RoastTestData.ITEMS);
         String overview = tools.overview();
         ahriSummary = idOf(overview, "Ahri (mid)");
         alistar = idOf(overview, "Alistar (support)");
@@ -124,6 +124,14 @@ class VerdictCheckTest {
         assertProblem(checkWorstLine("{Ahri}, why {", "{Ahri}！"), "stray curly brace");
         assertProblem(checkWorstLine("", "{Ahri}！"), "is empty");
         assertProblem(checkWorstLine("a".repeat(300), "{Ahri}！"), "too long");
+    }
+
+    @Test
+    void multikillsAreNamesAndMustHaveHappened() {
+        assertProblem(checkWorstLine("{Ahri} got a penta kill.", "{Ahri}！"), "penta kill that isn't in the facts");
+        assertProblem(checkWorstLine("{Ahri}!", "{Ahri}拿了四杀。"), "quadra kill that isn't in the facts");
+        // Katarina's quadra is one of the team's closing facts
+        assertEquals(List.of(), check(worst(), feeder(), tried(), new Line("0 towers and a quadra kill for {Katarina}.", "塔0比8，{Katarina}还拿了四杀。")));
     }
 
     @Test

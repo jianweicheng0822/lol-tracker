@@ -65,7 +65,7 @@ class RoastAgentTest {
     }
 
     private static RoastAgent.Result run(ScriptedModel model) {
-        return new RoastAgent(model, MAPPER, new RoastWriter(model, MAPPER, "writer-model"), "test-model").investigate(facts(), 100);
+        return new RoastAgent(model, MAPPER, new RoastWriter(model, MAPPER, "writer-model"), itemNames(), "test-model").investigate(facts(), 100);
     }
 
     @Test
@@ -133,8 +133,8 @@ class RoastAgentTest {
                 lookup("compare_lane", "Shen"), lookup("get_deaths", "Shen")));
         assertNull(run(model).roast());
         assertEquals(RoastAgent.MAX_TURNS, model.requests.size());
-        assertEquals("none", model.requests.get(2).path("tool_choice").asText(""));
-        assertTrue(model.requests.get(3).path("input").toString().contains("No more lookups"));
+        assertEquals("none", model.requests.get(3).path("tool_choice").asText(""));
+        assertTrue(model.requests.get(4).path("input").toString().contains("No more lookups"));
     }
 
     @Test
@@ -146,11 +146,31 @@ class RoastAgentTest {
     }
 
     @Test
+    void extrasTellWhatAPlayerEndedWith() {
+        String ahri = new RoastTools(facts(), 100, new FactBook(), ITEMS).run("get_extras", "Ahri");
+        assertTrue(ahri.contains("Ahri ended the game with 1 finished big items: Zhonya's Hourglass (中娅沙漏); lane opponent Katarina had 2"), ahri);
+        assertTrue(ahri.contains("still had the starting item Doran's Ring (多兰之戒) when the game ended after 26 minutes"), ahri);
+        assertTrue(ahri.contains("3 empty item slots"), ahri);
+        assertTrue(ahri.contains("bought 0 control wards (真眼); lane opponent Katarina bought 2"), ahri);
+        // Without item names the rest still works
+        String noItems = new RoastTools(facts(), 100, new FactBook(), Map.of()).run("get_extras", "Ahri");
+        assertTrue(noItems.contains("control wards") && !noItems.contains("item"), noItems);
+    }
+
+    @Test
+    void readsItemsFromDataDragon() {
+        JsonNode en = json("{\"data\":{\"1\":{\"name\":\"Rabadon's Deathcap\",\"gold\":{\"total\":3500}},\"2\":{\"name\":\"Rod\",\"gold\":{\"total\":2100},\"into\":[\"1\"]}}}");
+        JsonNode zh = json("{\"data\":{\"1\":{\"name\":\"灭世者的死亡之帽\"}}}");
+        assertEquals(Map.of(1, new ItemNames.Item("Rabadon's Deathcap", "灭世者的死亡之帽", true), 2, new ItemNames.Item("Rod", "Rod", false)),
+                ItemNames.parse(en, zh));
+    }
+
+    @Test
     void toolsExplainBadArguments() {
-        RoastTools tools = new RoastTools(facts(), 100, new FactBook());
+        RoastTools tools = new RoastTools(facts(), 100, new FactBook(), ITEMS);
         assertTrue(tools.run("get_deaths", "Katarina").startsWith("No such champion on the accused team"));
         assertEquals("Unknown tool.", tools.run("delete_everything", "Ahri"));
-        RoastTools noTimeline = new RoastTools(new MatchFacts(MATCH_ID, json(detailJson(420, 1560)), null), 100, new FactBook());
+        RoastTools noTimeline = new RoastTools(new MatchFacts(MATCH_ID, json(detailJson(420, 1560)), null), 100, new FactBook(), Map.of());
         assertTrue(noTimeline.run("get_deaths", "Ahri").contains("aren't available"));
         assertTrue(noTimeline.run("get_objectives", null).contains("aren't available"));
     }

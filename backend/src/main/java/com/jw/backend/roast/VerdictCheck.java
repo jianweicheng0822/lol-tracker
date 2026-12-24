@@ -30,6 +30,12 @@ final class VerdictCheck {
                     + "|eighteen|nineteen|twenty|thirty|forty|fifty|hundred|thousand)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern ZH_WORDS = Pattern.compile("[二两三四五六七八九十百千]+(?:杀|死|助攻|次|分钟|个人头|点伤害)");
 
+    /** Multikills are names, not counts: "五杀" isn't 5 kills. They must be in the facts too. */
+    private static final Map<String, Pattern> MULTI_KILLS = Map.of(
+            "triple kill", Pattern.compile("(?i)triple(?: ?kills?)?|[三3]连?杀(?!\\d)"),
+            "quadra kill", Pattern.compile("(?i)quadra(?: ?kills?)?|四连?杀"),
+            "penta kill", Pattern.compile("(?i)penta(?: ?kills?)?|五连?杀"));
+
     /** What a number in a line claims to be, how facts about the player state it, and their own total. */
     private record Claim(String what, Pattern inLine, Pattern inFacts, ToIntFunction<Player> total) {}
 
@@ -123,7 +129,8 @@ final class VerdictCheck {
     /** "3 kills" has to be this player's kills, not just any 3 from the facts. */
     private static void checkClaims(String where, RoastDto.Line line, Player p, FactBook book, List<String> problems) {
         List<String> facts = book.textsAbout(p.champion());
-        for (String text : List.of(line.en(), line.zh())) {
+        for (String raw : List.of(line.en(), line.zh())) {
+            String text = withoutMultiKills(raw, facts);
             Matcher score = SCORE.matcher(text);
             while (score.find()) {
                 if (facts.stream().noneMatch(f -> f.contains(score.group()))) {
@@ -141,6 +148,13 @@ final class VerdictCheck {
                 }
             }
         }
+    }
+
+    private static String withoutMultiKills(String text, List<String> sources) {
+        for (Map.Entry<String, Pattern> e : MULTI_KILLS.entrySet()) {
+            if (sources.stream().anyMatch(s -> s.contains(e.getKey()))) text = e.getValue().matcher(text).replaceAll(" ");
+        }
+        return text;
     }
 
     /** The number each match of the pattern captured. */
@@ -175,7 +189,13 @@ final class VerdictCheck {
         if (PLACEHOLDER.matcher(text).replaceAll("").matches("(?s).*[{}].*")) {
             problems.add("The " + where + " line has a stray curly brace.");
         }
-        if (numberWords.matcher(text).find()) problems.add("Write numbers as digits in the " + where + " line.");
+        for (String kind : MULTI_KILLS.keySet()) {
+            if (kind.equals("triple kill") && !text.contains("三") && !text.toLowerCase().contains("triple")) continue;
+            if (MULTI_KILLS.get(kind).matcher(text).find() && sources.stream().noneMatch(s -> s.contains(kind))) {
+                problems.add("The " + where + " line mentions a " + kind + " that isn't in the facts.");
+            }
+        }
+        if (numberWords.matcher(withoutMultiKills(text, sources)).find()) problems.add("Write numbers as digits in the " + where + " line.");
         for (String number : unsupportedNumbers(ONE_VS_NINE.matcher(PLACEHOLDER.matcher(text).replaceAll(" ")).replaceAll(" "), sources)) {
             problems.add("The number " + number + " in the " + where + " line isn't in any fact " + (where.startsWith("outro") ? "for the outro." : "about that champion."));
         }

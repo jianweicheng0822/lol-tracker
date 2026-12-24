@@ -1,5 +1,6 @@
 package com.jw.backend.roast;
 
+import com.jw.backend.exception.RateLimitException;
 import com.jw.backend.region.RiotRegion;
 import com.jw.backend.service.RateLimitService;
 import com.jw.backend.service.RiotApiService;
@@ -36,6 +37,9 @@ public class RoastService {
     private final MatchRoastRepository repository;
     private final RateLimitService rateLimitService;
     private final ObjectMapper objectMapper;
+    /** A verdict takes up to 90 seconds, so one user can't hold many of the server's threads. */
+    private static final int MAX_AT_ONCE = 3;
+    private final ConcurrentHashMap<String, Integer> running = new ConcurrentHashMap<>();
     /** Verdicts being made right now, so two people opening the same match pay for one. */
     private final ConcurrentHashMap<String, CompletableFuture<RoastDto>> inProgress = new ConcurrentHashMap<>();
 
@@ -50,9 +54,25 @@ public class RoastService {
 
     /**
      * @param puuid    whose team to judge; the losing team when null or not in the match
-     * @param username used to limit how many new AI verdicts one user can cause
+     * @param user     used to limit how many new AI verdicts one user can cause
      */
-    public RoastDto roast(String matchId, RiotRegion region, String puuid, String username) {
+    public RoastDto roast(String matchId, RiotRegion region, String puuid, String user) {
+        if (running.merge(user, 1, Integer::sum) > MAX_AT_ONCE) {
+            release(user);
+            throw new RateLimitException("Wait for your other matches to be judged first.");
+        }
+        try {
+            return judge(matchId, region, puuid, user);
+        } finally {
+            release(user);
+        }
+    }
+
+    private void release(String user) {
+        running.computeIfPresent(user, (u, n) -> n > 1 ? n - 1 : null);
+    }
+
+    private RoastDto judge(String matchId, RiotRegion region, String puuid, String user) {
         JsonNode detail = objectMapper.readTree(riotApiService.getMatchDetail(matchId, region));
         MatchFacts facts = new MatchFacts(matchId, detail, null);
         String unsupported = facts.unsupportedReason();
@@ -63,16 +83,16 @@ public class RoastService {
 
         String key = matchId + ":" + teamId;
         CompletableFuture<RoastDto> mine = new CompletableFuture<>();
-        CompletableFuture<RoastDto> running = inProgress.putIfAbsent(key, mine);
-        if (running != null) {
+        CompletableFuture<RoastDto> existing = inProgress.putIfAbsent(key, mine);
+        if (existing != null) {
             try {
-                return running.join();
+                return existing.join();
             } catch (CompletionException e) {
                 return new RuleVerdict(facts, teamId).toDto();
             }
         }
         try {
-            RoastDto roast = storedOrNew(facts, detail, region, teamId, username);
+            RoastDto roast = storedOrNew(facts, detail, region, teamId, user);
             mine.complete(roast);
             return roast;
         } catch (RuntimeException e) {
@@ -83,13 +103,13 @@ public class RoastService {
         }
     }
 
-    private RoastDto storedOrNew(MatchFacts facts, JsonNode detail, RiotRegion region, int teamId, String username) {
+    private RoastDto storedOrNew(MatchFacts facts, JsonNode detail, RiotRegion region, int teamId, String user) {
         MatchRoast stored = repository.findByMatchIdAndTeamId(facts.matchId(), teamId).orElse(null);
         if (stored != null && ("ai".equals(stored.getSource())
                 || stored.getCreatedAt().isAfter(Instant.now().minus(RETRY_AI_AFTER)))) {
             return objectMapper.readValue(stored.getContent(), RoastDto.class);
         }
-        if (!rateLimitService.tryReserveRoast(username)) {
+        if (!rateLimitService.tryReserveRoast(user)) {
             return new RuleVerdict(facts, teamId).toDto(); // not stored: the AI may get to it later
         }
 

@@ -1,5 +1,6 @@
 package com.jw.backend.roast;
 
+import com.jw.backend.exception.RateLimitException;
 import com.jw.backend.region.RiotRegion;
 import com.jw.backend.service.RateLimitService;
 import com.jw.backend.service.RiotApiService;
@@ -17,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -128,6 +130,25 @@ class RoastServiceTest {
         ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> roast("p3"));
         assertEquals(422, e.getStatusCode().value());
         verifyNoInteractions(agent, limits);
+    }
+
+    @Test
+    void oneUserCannotKeepTheServerBusy() throws Exception {
+        CountDownLatch started = new CountDownLatch(3);
+        CountDownLatch finish = new CountDownLatch(1);
+        when(riot.getMatchDetail(MATCH_ID, RiotRegion.NA)).thenAnswer(i -> {
+            started.countDown();
+            assertTrue(finish.await(10, TimeUnit.SECONDS));
+            return detailJson(420, 1560);
+        });
+        try (ExecutorService pool = Executors.newFixedThreadPool(3)) {
+            List<Future<RoastDto>> three = List.of(pool.submit(() -> roast("p3")), pool.submit(() -> roast("p3")), pool.submit(() -> roast("p3")));
+            assertTrue(started.await(10, TimeUnit.SECONDS));
+            assertThrows(RateLimitException.class, () -> roast("p3"));
+            finish.countDown();
+            for (Future<RoastDto> f : three) assertEquals(fromAi, f.get(10, TimeUnit.SECONDS));
+        }
+        assertEquals(fromAi, roast("p3")); // and afterwards it works again
     }
 
     @Test

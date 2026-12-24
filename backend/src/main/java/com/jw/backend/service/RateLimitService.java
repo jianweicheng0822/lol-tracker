@@ -10,8 +10,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -40,23 +38,28 @@ public class RateLimitService {
     // per-user limits alone don't bound the OpenAI bill (anyone can make many PRO accounts).
     @Value("${ai.daily-limit:300}")
     private int aiDailyLimit = 300;
-    private LocalDate aiDay = LocalDate.now(ZoneOffset.UTC);
-    private int aiCallsToday = 0;
 
     private static final int ROAST_MAX_REQUESTS = 10;
-    private static final long ROAST_WINDOW_MS = 3_600_000;
+    private static final long ROAST_WINDOW_MS = 24 * 3_600_000;
 
     // Cap on new "who threw?" verdicts per UTC day. Accounts are free to make, so this is
     // what bounds its OpenAI cost; stored verdicts don't count.
     @Value("${roast.daily-limit:30}")
     private int roastDailyLimit = 30;
-    private LocalDate roastDay = LocalDate.now(ZoneOffset.UTC);
-    private int roastsToday = 0;
+    // And per UTC month, in case someone uses up every day
+    @Value("${roast.monthly-limit:300}")
+    private int roastMonthlyLimit = 300;
+
+    private final AiBudget budget;
 
     private final ConcurrentHashMap<String, List<Long>> roastLog = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, List<Long>> requestLog = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, List<Long>> aiRequestLog = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, List<Long>> feedbackLog = new ConcurrentHashMap<>();
+
+    public RateLimitService(AiBudget budget) {
+        this.budget = budget;
+    }
 
     /**
      * Verify the user has not exceeded their rate limit within the current window.
@@ -124,21 +127,17 @@ public class RateLimitService {
     }
 
     /**
-     * Reserve one new AI verdict: at most 10 per user per hour, and the daily cap across the site.
+     * Reserve one new AI verdict: at most 10 per user in 24 hours (so one account can't use up
+     * everyone's share), and the daily and monthly caps across the site.
      *
      * @return false when a limit is reached; the caller then uses the rule-based verdict
      */
-    public synchronized boolean tryReserveRoast(String username) {
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        if (!today.equals(roastDay)) {
-            roastDay = today;
-            roastsToday = 0;
-        }
+    public synchronized boolean tryReserveRoast(String user) {
         long now = System.currentTimeMillis();
-        List<Long> timestamps = roastLog.computeIfAbsent(username, k -> new CopyOnWriteArrayList<>());
+        List<Long> timestamps = roastLog.computeIfAbsent(user, k -> new CopyOnWriteArrayList<>());
         timestamps.removeIf(t -> t < now - ROAST_WINDOW_MS);
-        if (roastsToday >= roastDailyLimit || timestamps.size() >= ROAST_MAX_REQUESTS) return false;
-        roastsToday++;
+        if (timestamps.size() >= ROAST_MAX_REQUESTS) return false;
+        if (!budget.tryReserve("roast", roastDailyLimit, roastMonthlyLimit)) return false;
         timestamps.add(now);
         return true;
     }
@@ -148,31 +147,22 @@ public class RateLimitService {
     }
 
     /** Count one AI call against the site-wide daily cap. */
-    private synchronized void reserveDailyAiCall() {
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        if (!today.equals(aiDay)) {
-            aiDay = today;
-            aiCallsToday = 0;
-        }
-        if (aiCallsToday >= aiDailyLimit) {
+    private void reserveDailyAiCall() {
+        if (!budget.tryReserve("chat", aiDailyLimit, Integer.MAX_VALUE)) {
             throw new RateLimitException("AI analysis has reached its daily limit. Please try again tomorrow.");
         }
-        aiCallsToday++;
     }
 
     void setAiDailyLimit(int aiDailyLimit) {
         this.aiDailyLimit = aiDailyLimit;
     }
 
+    /** Forget the per-user limits. The site-wide AI counts stay: they are in the database. */
     public void reset() {
         requestLog.clear();
         aiRequestLog.clear();
         feedbackLog.clear();
         roastLog.clear();
-        synchronized (this) {
-            roastsToday = 0;
-            aiCallsToday = 0;
-        }
     }
 
     @Scheduled(fixedRate = 60000)

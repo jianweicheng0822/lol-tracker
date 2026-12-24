@@ -21,10 +21,10 @@ class RateLimitServiceTest {
 
     @BeforeEach
     void setUp() {
-        rateLimitService = new RateLimitService();
+        rateLimitService = new RateLimitService(new FakeAiBudget());
     }
 
-    /** New "who threw?" verdicts: 10 per visitor per hour, and a daily cap for the whole site. */
+    /** New "who threw?" verdicts: 10 per user a day, and a daily cap for the whole site. */
     @Test
     void tryReserveRoast_limitsEachVisitorAndTheSite() {
         for (int i = 0; i < 10; i++) assertTrue(rateLimitService.tryReserveRoast("1.1.1.1"));
@@ -34,8 +34,6 @@ class RateLimitServiceTest {
         rateLimitService.setRoastDailyLimit(12);
         assertTrue(rateLimitService.tryReserveRoast("3.3.3.3"));
         assertFalse(rateLimitService.tryReserveRoast("4.4.4.4"));
-        rateLimitService.reset();
-        assertTrue(rateLimitService.tryReserveRoast("4.4.4.4"));
     }
 
     /** Verify that PRO-tier users are never rate limited. */
@@ -119,14 +117,6 @@ class RateLimitServiceTest {
             rateLimitService.checkAiRateLimit("user1");
         }
         assertThrows(RateLimitException.class, () -> rateLimitService.checkAiRateLimit("user1"));
-        assertDoesNotThrow(() -> rateLimitService.checkAiRateLimit("user2"));
-    }
-
-    @Test
-    void reset_clearsDailyAiCount() {
-        rateLimitService.setAiDailyLimit(1);
-        rateLimitService.checkAiRateLimit("user1");
-        rateLimitService.reset();
         assertDoesNotThrow(() -> rateLimitService.checkAiRateLimit("user2"));
     }
 

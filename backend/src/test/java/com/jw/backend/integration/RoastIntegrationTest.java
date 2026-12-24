@@ -1,5 +1,7 @@
 package com.jw.backend.integration;
 
+import com.jw.backend.entity.AppUser;
+import com.jw.backend.repository.AppUserRepository;
 import com.jw.backend.region.RiotRegion;
 import com.jw.backend.roast.MatchRoastRepository;
 import com.jw.backend.roast.ResponsesClient;
@@ -27,10 +29,12 @@ class RoastIntegrationTest extends BaseIntegrationSupport {
     @MockitoBean private ResponsesClient openAi;
     @Autowired private MatchRoastRepository repository;
     @Autowired private JwtUtil jwtUtil;
+    @Autowired private AppUserRepository users;
 
     @BeforeEach
     void setUp() {
         repository.deleteAll();
+        if (users.findByUsername("roast-sam").isEmpty()) users.save(new AppUser("roast-sam", "no-login", true));
         String[] roles = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"};
         List<Map<String, Object>> players = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
@@ -53,7 +57,7 @@ class RoastIntegrationTest extends BaseIntegrationSupport {
     @Test
     void openAiDown_stillAnswersAndRemembersIt() throws Exception {
         for (int i = 0; i < 2; i++) {
-            mockMvc.perform(post("/api/roast").header("Authorization", "Bearer " + jwtUtil.generateToken("sam")).param("matchId", "NA1_9").param("region", "NA"))
+            mockMvc.perform(post("/api/roast").header("Authorization", "Bearer " + jwtUtil.generateToken("roast-sam")).param("matchId", "NA1_9").param("region", "NA"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.source").value("rules"))
                     .andExpect(jsonPath("$.teamId").value(100));

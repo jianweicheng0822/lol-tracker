@@ -66,7 +66,11 @@ export class RoastAudio {
         resolve();
       };
       utterance.onend = done;
-      utterance.onerror = done;
+      // The browser refused to speak: leave the line up long enough to read. After a hush, just stop.
+      utterance.onerror = () => {
+        if (turn !== this.turn) done();
+        else void wait(readingTimeMs(text, lang)).then(done);
+      };
       speechSynthesis.speak(utterance);
     });
   }

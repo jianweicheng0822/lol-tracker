@@ -1,8 +1,9 @@
-import { RoastAudio } from "./roastAudio";
+import { readingTimeMs, RoastAudio } from "./roastAudio";
 
 describe("RoastAudio.speak", () => {
   class Utterance {
     onend: (() => void) | null = null;
+    onerror: (() => void) | null = null;
     text: string;
     constructor(text: string) { this.text = text; }
   }
@@ -18,7 +19,7 @@ describe("RoastAudio.speak", () => {
     vi.stubGlobal("speechSynthesis", {
       getVoices: () => voices,
       speak: (u: Utterance) => spoken.push(u),
-      cancel: () => spoken.at(-1)?.onend?.(),
+      cancel: () => {},
       addEventListener: (_: string, listener: () => void) => { onVoices = listener; },
       removeEventListener: () => {},
     });
@@ -45,6 +46,28 @@ describe("RoastAudio.speak", () => {
     void new RoastAudio().speak("谁最齐？对面。", "zh");
     await vi.advanceTimersByTimeAsync(0);
     expect(said()).toEqual(["谁最齐？对面。"]);
+  });
+
+  it("leaves the line up to be read when the browser refuses to speak", async () => {
+    let finished = false;
+    void new RoastAudio().speak("谁最齐？对面。", "zh").then(() => { finished = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    spoken[0].onerror?.();
+    await vi.advanceTimersByTimeAsync(readingTimeMs("谁最齐？对面。", "zh") - 50);
+    expect(finished).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(finished).toBe(true);
+  });
+
+  it("stops at once when hushed while speaking", async () => {
+    const audio = new RoastAudio();
+    let finished = false;
+    void audio.speak("来。", "zh").then(() => { finished = true; });
+    await vi.advanceTimersByTimeAsync(0);
+    audio.hush();
+    spoken[0].onerror?.(); // how Chrome reports a cancelled line
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finished).toBe(true);
   });
 
   it("stays quiet when hushed before the voices are in", async () => {

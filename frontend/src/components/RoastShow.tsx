@@ -176,8 +176,6 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
     if (stopped()) return;
     setScene({ kind: "finale", roast: r });
     await say(fillChampions(r.outro[lang], name));
-    if (stopped()) return;
-    setCaption(r.source === "ai" ? t.byAi(r.steps.length) : t.byRules);
   }, [audio, lang, match, me, puuid, region, team, version, win]);
 
   const stop = useCallback(() => {

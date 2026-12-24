@@ -111,8 +111,6 @@ export const ROAST_TEXT = {
     yourGame: "Your game", close: "Close", again: "Play again", back: "Back to match", mute: "Mute", unmute: "Unmute",
     itsYou: "It was you! ", stat: { damage: "Damage", gold: "Gold", deaths: "Deaths" },
     loading: "The AI is going through the evidence...",
-    byAi: (n: number) => `The AI looked up ${n} things before deciding. Just for fun.`,
-    byRules: "Judged by the stats this time. Just for fun.",
     failed: "The judge is out for lunch. Please try again in a minute.",
   },
   zh: {
@@ -120,8 +118,6 @@ export const ROAST_TEXT = {
     yourGame: "你这局", close: "关闭", again: "再来一遍", back: "回到战绩", mute: "静音", unmute: "开声音",
     itsYou: "就是你！", stat: { damage: "伤害", gold: "经济", deaths: "死亡" },
     loading: "AI 正在翻这局的证据……",
-    byAi: (n: number) => `AI 查了 ${n} 次资料才下的结论，仅供娱乐。`,
-    byRules: "这次是按数据判的，仅供娱乐。",
     failed: "法官吃饭去了，过一分钟再试。",
   },
 };

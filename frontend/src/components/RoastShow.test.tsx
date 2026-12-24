@@ -80,7 +80,9 @@ describe("RoastShow", () => {
     expect(screen.getAllByText("Solo kill")).toHaveLength(1); // not the tower, not the one with help
     await runUntil("Thresh did everything.");
     expect(screen.getByRole("img", { name: "60% kill participation" })).toBeInTheDocument();
-    await runUntil(/The AI looked up 2 things/);
+    await runUntil("Ban Garen.");
+    await run(20_000);
+    expect(screen.getByText("Ban Garen.")).toBeInTheDocument(); // the last joke stays up
     expect(screen.getByText("Tried their best")).toBeInTheDocument();
     expect(fetchRoast).toHaveBeenCalledExactlyOnceWith("NA1_1234567890", "NA", "p1");
   });
@@ -90,11 +92,11 @@ describe("RoastShow", () => {
     await runUntil("It was you! Garen spun in circles.");
   });
 
-  it("skips the feeder when nobody fed, and says when the stats decided", async () => {
+  it("skips the feeder when nobody fed", async () => {
     vi.mocked(fetchRoast).mockResolvedValue({ ...ROAST, feeder: null, source: "rules", steps: [] });
     show();
     await runUntil("Thresh did everything.");
-    await runUntil(/Judged by the stats/);
+    await runUntil("Ban Garen.");
     expect(screen.queryByText("Fed")).not.toBeInTheDocument();
   });
 

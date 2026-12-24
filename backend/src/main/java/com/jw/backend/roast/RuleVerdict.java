@@ -86,9 +86,16 @@ final class RuleVerdict {
         return new Compare("gold", o.champion(), p.gold(), o.gold());
     }
 
-    static Pick pick(MatchFacts facts, Player p, Line line, boolean withCompare, boolean withKiller) {
+    static Pick pick(MatchFacts facts, Player p, Line line, boolean withCompare, boolean withDeaths) {
         return new Pick(p.champion(), p.kills(), p.deaths(), p.assists(), facts.killParticipation(p), line,
-                withCompare ? compare(facts, p) : null, withKiller ? facts.topKiller(p).map(Player::champion).orElse(null) : null);
+                withCompare ? compare(facts, p) : null, withDeaths ? deathLog(facts, p) : List.of());
+    }
+
+    private static List<Death> deathLog(MatchFacts facts, Player p) {
+        return facts.deathsOf(p).stream()
+                .map(k -> new Death(k.second(), facts.byId(k.killerId()).map(Player::champion).orElse(null),
+                        k.assistIds().stream().flatMap(id -> facts.byId(id).stream()).map(Player::champion).toList(), k.x(), k.y()))
+                .toList();
     }
 
     RoastDto toDto() {

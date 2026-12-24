@@ -16,10 +16,21 @@ public record RoastDto(String matchId, int teamId, boolean win, String source,
 
     /**
      * @param compare the stat that looks worst next to the lane opponent; only set for the worst player
-     * @param killer  the enemy champion who killed them most; only set for the feeder
+     * @param deathLog every death in order; only filled for the feeder, and empty without a timeline
      */
     public record Pick(String champion, int kills, int deaths, int assists, int killParticipation,
-                       Line line, Compare compare, String killer) {}
+                       Line line, Compare compare, List<Death> deathLog) {
+        public Pick {
+            if (deathLog == null) deathLog = List.of(); // verdicts stored before deaths were included
+        }
+    }
+
+    /**
+     * @param killer  null when a tower, minions or monsters did it
+     * @param helpers enemy champions who assisted; empty means it was a solo kill
+     * @param x,y     where it happened, in Riot's map units: (0, 0) is the blue base corner
+     */
+    public record Death(int second, String killer, List<String> helpers, int x, int y) {}
 
     public record Line(String en, String zh) {}
 

@@ -3,7 +3,7 @@
 .roast__stage { position: absolute; inset: 0; }
 .roast__stage--shake { animation: roast-shake 0.5s; }
 .roast__bg { position: absolute; inset: 0; background-size: cover; background-position: center 22%; animation: roast-zoom 9s linear both; }
-.roast__bg--gray { filter: grayscale(0.85) brightness(0.6); }
+.roast__bg--dark { filter: grayscale(0.8) brightness(0.3); }
 .roast__bg--slam { animation: roast-slam 0.35s cubic-bezier(0.2, 1.3, 0.4, 1) both; }
 .roast__shade { position: absolute; inset: 0; background: linear-gradient(0deg, #010A13 4%, rgba(1,10,19,0.1) 48%, rgba(1,10,19,0.35)); }
 .roast__shade--red { box-shadow: inset 0 0 220px rgba(200,38,61,0.75); }
@@ -72,18 +72,48 @@
 .roast__tag--feeder { color: #FF7A8C; }
 .roast__tag--tried { color: #38DCCF; }
 
-.roast__deaths { position: absolute; z-index: 3; left: 5vw; top: 14vh; width: min(54vw, 100vh); display: grid; grid-template-columns: repeat(5, 1fr); gap: 1vw; }
-.roast__deaths--many { grid-template-columns: repeat(7, 1fr); }
-.roast__deaths div { position: relative; animation: roast-pop 0.28s cubic-bezier(0.2, 1.7, 0.4, 1) both; }
-.roast__deaths img { width: 100%; display: block; filter: grayscale(1) brightness(0.62); border-radius: 4px; }
-.roast__deaths div::after {
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(45deg, transparent 46%, #E84057 46.5% 53.5%, transparent 54%),
-    linear-gradient(-45deg, transparent 46%, #E84057 46.5% 53.5%, transparent 54%);
+.roast__fed { position: absolute; z-index: 3; inset: 10vh 5vw auto; display: flex; justify-content: center; gap: 4vw; }
+.roast__map {
+  position: relative; flex: none; width: min(72vh, 46vw); aspect-ratio: 1; border: 2px solid #6B5A33; border-radius: 4px;
+  background: #010A13 center / 100% 100%; box-shadow: inset 0 0 0 100vh rgba(1,10,19,0.42), 0 0 60px #000;
 }
-.roast__killer { position: absolute; z-index: 3; right: 7vw; top: 44%; width: min(21vw, 42vh); transform: translateY(-50%); }
-.roast__killer img { width: 100%; display: block; border-radius: 50%; border: 4px solid #E84057; transition: transform 0.2s cubic-bezier(0.2, 2, 0.4, 1); }
-.roast__killer p { text-align: center; font-weight: 700; font-size: clamp(24px, 3vw, 50px); margin-top: 0.7em; white-space: nowrap; }
+.roast__map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.roast__map polyline { fill: none; stroke: #FF4D66; stroke-width: 0.6; stroke-dasharray: 1.6 1.2; }
+.roast__pin {
+  position: absolute; width: 7.5%; aspect-ratio: 1; margin: -3.75% 0 0 -3.75%; filter: saturate(0.35) brightness(0.75);
+  transition: filter 0.3s; animation: roast-pop 0.28s cubic-bezier(0.2, 1.7, 0.4, 1) both;
+}
+.roast__pin.is-lit { filter: none; }
+.roast__pin img { width: 100%; display: block; border-radius: 50%; border: 2px solid #FF4D66; }
+.roast__pin.is-solo img { border-color: #E9BE62; box-shadow: 0 0 0 3px rgba(233,190,98,0.45); }
+.roast__pin b {
+  position: absolute; right: -22%; bottom: -20%; min-width: 1.55em; text-align: center; background: #C8263D; border-radius: 1em;
+  font-size: clamp(9px, 1.5vh, 16px); line-height: 1.55;
+}
+.roast__panel { width: min(36vw, 78vh); }
+.roast__toll { display: flex; align-items: center; gap: 1.2vw; height: 13vh; text-shadow: 0 2px 10px #000; }
+.roast__toll img { height: 10vh; border-radius: 6px; border: 3px solid #FF4D66; transition: filter 0.3s; }
+.roast__toll p { font-size: clamp(17px, 3.4vh, 38px); font-weight: 700; line-height: 1.2; }
+.roast__toll strong {
+  margin-left: auto; font-size: 12vh; font-weight: 800; line-height: 1; color: #FF4D66; font-variant-numeric: tabular-nums;
+  animation: roast-hit 0.2s both;
+}
+.roast__feed { list-style: none; margin: 1vh 0 0; padding: 0; display: grid; gap: 0.5vh; }
+.roast__feed li {
+  display: flex; align-items: center; gap: 0.7vw; height: 4.7vh; padding: 0 0.9vw; background: rgba(1,10,19,0.82);
+  border-left: 4px solid #0AC8B9; font-size: clamp(12px, 1.95vh, 19px); font-weight: 600; white-space: nowrap;
+  animation: roast-slide 0.25s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+/* Only the newest ones fit; older ones make room */
+.roast__feed li:nth-last-child(n + 12) { display: none; }
+.roast__feed li.is-solo { border-color: #E9BE62; background: rgba(70,50,10,0.9); }
+.roast__feed i { font-style: normal; flex: none; width: 1.7em; line-height: 1.7; text-align: center; border-radius: 1em; background: #C8263D; font-size: 0.88em; }
+.roast__feed time { color: #A09B8C; width: 2.9em; font-variant-numeric: tabular-nums; }
+.roast__feed img { height: 3.8vh; border-radius: 3px; }
+.roast__feed img.roast__helper { height: 2.7vh; opacity: 0.75; margin-right: -0.4vw; }
+.roast__feed span { flex: 1; color: #38DCCF; overflow: hidden; text-overflow: ellipsis; }
+.roast__feed em { font-style: normal; color: #E9BE62; }
+.roast__feed svg { flex: none; width: 2.8vh; height: 2.8vh; margin-left: 0.4vw; fill: none; stroke: #F0E6D2; stroke-width: 2; }
 
 .roast__ring { position: absolute; z-index: 3; left: 9vw; top: 44%; transform: translateY(-50%); width: min(30vw, 340px); }
 .roast__ring circle { fill: none; stroke-width: 9; }
@@ -96,8 +126,15 @@
   .roast__stamp { top: 26vh; right: 6vw; }
   .roast__cards { gap: 5px; padding: 0 6px 16vh; }
   .roast__tag { font-size: 10px; padding: 2px 5px; }
-  .roast__deaths { width: 90vw; top: 12vh; }
-  .roast__killer { top: 62%; right: 50%; width: 30vw; transform: translate(50%, -50%); }
+  .roast__fed { flex-direction: column; align-items: center; gap: 0; inset: 60px 4vw auto; }
+  .roast__map { width: min(80vw, 40vh); }
+  .roast__panel { width: 100%; max-width: 480px; }
+  .roast__toll { height: 9vh; gap: 10px; }
+  .roast__toll img { height: 6vh; }
+  .roast__toll strong { font-size: 7vh; }
+  .roast__feed { margin-top: 0; }
+  .roast__feed li { gap: 7px; padding: 0 9px; }
+  .roast__feed li:nth-last-child(n + 5) { display: none; }
   .roast__bars { bottom: 28vh; }
   .roast__ring { left: 50%; top: 56%; width: 44vw; transform: translate(-50%, -50%); }
 }
@@ -109,6 +146,8 @@
 @keyframes roast-zoom { from { transform: scale(1.02); } to { transform: scale(1.16); } }
 @keyframes roast-slam { from { transform: scale(1.9); filter: brightness(3); } to { transform: scale(1.06); } }
 @keyframes roast-pop { from { transform: scale(0); } }
+@keyframes roast-hit { from { transform: scale(1.35); } }
+@keyframes roast-slide { from { transform: translateX(60vw); } }
 @keyframes roast-stamp { from { transform: rotate(-10deg) scale(4); opacity: 0; } }
 @keyframes roast-grow { from { transform: scaleX(0); } }
 @keyframes roast-rise { from { opacity: 0; translate: 0 80px; } }

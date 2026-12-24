@@ -17,7 +17,19 @@ export type RoastPick = {
   killParticipation: number;
   line: Line;
   compare: { stat: "damage" | "gold" | "deaths"; opponent: string; mine: number; theirs: number } | null;
+  /** Every death in order; only filled for the feeder, and empty when Riot had no timeline. */
+  deathLog: RoastDeath[];
+};
+
+export type RoastDeath = {
+  second: number;
+  /** Null when a tower, minions or monsters did it. */
   killer: string | null;
+  /** Enemies who assisted; empty means a solo kill. */
+  helpers: string[];
+  /** Riot's map units: (0, 0) is the blue base corner. */
+  x: number;
+  y: number;
 };
 
 /** The verdict on one team, returned by POST /api/roast. Lines name champions as "{MonkeyKing}". */
@@ -65,9 +77,37 @@ export function speakable(text: string, lang: RoastLang): string {
     .replace(/(\d+(?:\.\d+)?)k\b/gi, (_, n: string) => (lang === "zh" ? String(Math.round(Number(n) * 1000)) : `${n} thousand`));
 }
 
+/** Pause after death number `index`: the first ones land slowly, then they come faster. */
+export function deathPauseMs(index: number): number {
+  return index < 2 ? 620 : Math.max(280, 520 - index * 30);
+}
+
+/** Pins closer than this, in percent of the map, would hide each other's numbers. */
+const PIN_GAP = 8;
+
+/** Where to pin each death, in percent from the map's top left. Deaths in one spot are moved apart. */
+export function deathPins(deaths: RoastDeath[]): { left: number; top: number }[] {
+  const pins: { left: number; top: number }[] = [];
+  const inside = (percent: number) => Math.min(96, Math.max(4, percent));
+  for (const { x, y } of deaths) {
+    // Summoner's Rift spans about -120..14870 by -120..14980, with y pointing up
+    const left = inside((x + 120) / 149.9);
+    const top = inside(100 - (y + 120) / 151);
+    let spot = { left, top };
+    const free = () => pins.every((pin) => Math.hypot(pin.left - spot.left, pin.top - spot.top) >= PIN_GAP - 0.01);
+    for (let step = 0; !free() && step < 120; step++) {
+      const radius = PIN_GAP * (1 + Math.floor(step / 12) * 0.75);
+      const angle = (step % 12) * (Math.PI / 6);
+      spot = { left: inside(left + radius * Math.cos(angle)), top: inside(top + radius * Math.sin(angle)) };
+    }
+    pins.push(spot);
+  }
+  return pins;
+}
+
 export const ROAST_TEXT = {
   en: {
-    threw: "Threw the game", carried: "Got carried", fed: "Fed", tried: "Tried their best", deaths: "Deaths",
+    threw: "Threw the game", carried: "Got carried", fed: "Fed", tried: "Tried their best", deaths: "deaths", solo: "Solo kill", executed: "Executed",
     yourGame: "Your game", close: "Close", again: "Play again", back: "Back to match", mute: "Mute", unmute: "Unmute",
     itsYou: "It was you! ", stat: { damage: "Damage", gold: "Gold", deaths: "Deaths" },
     loading: "The AI is going through the evidence...",
@@ -76,7 +116,7 @@ export const ROAST_TEXT = {
     failed: "The judge is out for lunch. Please try again in a minute.",
   },
   zh: {
-    threw: "最坑", carried: "躺赢", fed: "送人头", tried: "尽力了", deaths: "阵亡",
+    threw: "最坑", carried: "躺赢", fed: "送人头", tried: "尽力了", deaths: "阵亡", solo: "单杀", executed: "被处决",
     yourGame: "你这局", close: "关闭", again: "再来一遍", back: "回到战绩", mute: "静音", unmute: "开声音",
     itsYou: "就是你！", stat: { damage: "伤害", gold: "经济", deaths: "死亡" },
     loading: "AI 正在翻这局的证据……",

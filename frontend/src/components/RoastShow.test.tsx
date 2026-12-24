@@ -17,14 +17,21 @@ vi.mock("../utils/champion", () => ({
 import { fetchRoast } from "../api";
 
 const pick = (champion: string, line: string, extra: Partial<RoastPick> = {}): RoastPick => ({
-  champion, kills: 1, deaths: 9, assists: 2, killParticipation: 60, compare: null, killer: null,
+  champion, kills: 1, deaths: 9, assists: 2, killParticipation: 60, compare: null, deathLog: [],
   line: { en: line, zh: `${line}（中文）` }, ...extra,
 });
 
 const ROAST: Roast = {
   matchId: "NA1_1", teamId: 100, win: true, source: "ai",
   worst: pick("Garen", "{Garen} spun in circles.", { compare: { stat: "damage", opponent: "Darius", mine: 9000, theirs: 20000 } }),
-  feeder: pick("Jinx", "{Jinx} died a lot.", { deaths: 6, killer: "Darius" }),
+  feeder: pick("Jinx", "{Jinx} died a lot.", {
+    deaths: 3,
+    deathLog: [
+      { second: 203, killer: "Darius", helpers: ["Lux"], x: 11970, y: 1861 },
+      { second: 440, killer: null, helpers: [], x: 12209, y: 4623 },
+      { second: 1505, killer: "Darius", helpers: [], x: 5104, y: 5103 },
+    ],
+  }),
   tried: pick("Thresh", "{Thresh} did everything."),
   outro: { en: "Ban {Garen}.", zh: "禁了{Garen}。" },
   steps: ["compare_lane:Garen", "get_deaths:Garen"],
@@ -66,7 +73,11 @@ describe("RoastShow", () => {
     expect(screen.getByText("Got carried")).toBeInTheDocument();
     expect(screen.getByText("20.0k")).toBeInTheDocument();
     await runUntil("Jinx died a lot.");
-    await runUntil("Deaths ×6");
+    expect(screen.getByText("Jinx deaths")).toBeInTheDocument();
+    await runUntil("25:05");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("Executed")).toBeInTheDocument();
+    expect(screen.getAllByText("Solo kill")).toHaveLength(1); // not the tower, not the one with help
     await runUntil("Thresh did everything.");
     expect(screen.getByRole("img", { name: "60% kill participation" })).toBeInTheDocument();
     await runUntil(/The AI looked up 2 things/);

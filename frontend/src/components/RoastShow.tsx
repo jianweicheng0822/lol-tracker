@@ -10,8 +10,8 @@ import type { MatchDetail } from "../types";
 import { championIconUrl, ddragonBase, useDdragonVersion } from "../utils/ddragon";
 import { championDisplayName, useChampionNames } from "../utils/champion";
 import {
-  fillChampions, introLines, ROAST_TEXT, savedRoastLang, saveRoastLang,
-  type Roast, type RoastLang, type RoastPick,
+  deathPauseMs, deathPins, fillChampions, introLines, ROAST_TEXT, savedRoastLang, saveRoastLang,
+  type Roast, type RoastDeath, type RoastLang, type RoastPick,
 } from "../utils/roast";
 import { RoastAudio } from "../utils/roastAudio";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
@@ -28,12 +28,16 @@ type Props = {
 type Scene =
   | { kind: "intro" }
   | { kind: "cards"; lit: number }
-  | { kind: "worst" | "feeder" | "tried" | "finale"; roast: Roast }
+  | { kind: "worst" | "tried" | "finale"; roast: Roast }
+  /** `shown` counts the deaths revealed so far. */
+  | { kind: "feeder"; pick: RoastPick; shown: number }
   | { kind: "error" };
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const art = (kind: "splash" | "loading", champion: string) =>
   `url(https://ddragon.leagueoflegends.com/cdn/img/champion/${kind}/${champion}_0.jpg)`;
+
+const mapUrl = (version: string) => `${ddragonBase(version)}/map/map11.png`;
 
 /** DDragon key → Chinese name (阿狸). DDragon's zh_CN puts it in `title`; `name` is the epithet. */
 async function loadChineseNames(version: string): Promise<Record<string, string>> {
@@ -95,7 +99,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
       setCaption(line);
       await audio.speak(line, lang);
     };
-    const reveal = async (kind: "worst" | "feeder" | "tried", r: Roast, pick: RoastPick) => {
+    const reveal = async (kind: "worst" | "tried", r: Roast, pick: RoastPick) => {
       setScene({ kind, roast: r });
       const isMe = me?.championName === pick.champion;
       await say((kind === "worst" && isMe ? t.itsYou : "") + fillChampions(pick.line[lang], name));
@@ -135,6 +139,7 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
       return;
     }
     const r: Roast = roast;
+    if (r.feeder?.deathLog.length) new Image().src = mapUrl(version); // ready before its scene
     setCaption("");
     // Slow down and land on the culprit
     const target = team.findIndex((p) => p.championName === r.worst.champion);
@@ -151,13 +156,18 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
     await reveal("worst", r, r.worst);
     if (stopped()) return;
     if (r.feeder) {
-      const shown = Promise.all([reveal("feeder", r, r.feeder), wait(500 + r.feeder.deaths * DEATH_MS + 400)]);
-      for (let i = 0; i < r.feeder.deaths; i++) {
-        await wait(i === 0 ? 500 : DEATH_MS);
+      const pick = r.feeder;
+      const total = pick.deathLog.length || pick.deaths;
+      setScene({ kind: "feeder", pick, shown: 0 });
+      const spoken = say(fillChampions(pick.line[lang], name));
+      await wait(500);
+      for (let i = 0; i < total; i++) {
         if (stopped()) return;
+        setScene({ kind: "feeder", pick, shown: i + 1 });
         audio.pop(i);
+        await wait(deathPauseMs(i));
       }
-      await shown;
+      await Promise.all([spoken, wait(900)]);
       if (stopped()) return;
     }
     audio.chime();
@@ -262,8 +272,8 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
           </>
         )}
 
-        {scene.kind === "feeder" && scene.roast.feeder && (
-          <Feeder pick={scene.roast.feeder} icon={icon} label={text.deaths} />
+        {scene.kind === "feeder" && (
+          <Feeder pick={scene.pick} shown={scene.shown} icon={icon} nameOf={nameOf} text={text} mapUrl={mapUrl(version)} />
         )}
 
         {scene.kind === "tried" && (
@@ -293,9 +303,6 @@ export default function RoastShow({ match, region, puuid, onClose }: Props) {
   );
 }
 
-/** Time between two deaths popping up in the feeder's scene. */
-const DEATH_MS = 300;
-
 /** The worst player's worst stat next to their lane opponent's. */
 function Bars({ pick, icon, label }: { pick: RoastPick; icon: (champion: string) => string; label: string }) {
   const { opponent, mine, theirs } = pick.compare!;
@@ -315,26 +322,63 @@ function Bars({ pick, icon, label }: { pick: RoastPick; icon: (champion: string)
   );
 }
 
-/** Every death pops up as a crossed-out portrait while the enemy who took most of them grows. */
-function Feeder({ pick, icon, label }: { pick: RoastPick; icon: (champion: string) => string; label: string }) {
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    if (shown >= pick.deaths) return;
-    const timer = setTimeout(() => setShown(shown + 1), shown === 0 ? 500 : DEATH_MS);
-    return () => clearTimeout(timer);
-  }, [shown, pick.deaths]);
+/** Every death lands on the map where it happened, while the kill feed next to it says who did it. */
+function Feeder({ pick, shown, icon, nameOf, text, mapUrl }: {
+  pick: RoastPick;
+  shown: number;
+  icon: (champion: string) => string;
+  nameOf: (champion: string) => string;
+  text: (typeof ROAST_TEXT)[RoastLang];
+  mapUrl: string;
+}) {
+  const pins = useMemo(() => deathPins(pick.deathLog), [pick]);
+  const total = pick.deathLog.length || pick.deaths;
+  const deaths = pick.deathLog.slice(0, shown);
+  const isSolo = (death: RoastDeath) => death.killer !== null && death.helpers.length === 0;
+  const portrait = icon(pick.champion);
   return (
     <>
-      <div className="roast__bg roast__bg--gray" style={{ backgroundImage: art("splash", pick.champion) }} />
+      <div className="roast__bg roast__bg--dark" style={{ backgroundImage: art("splash", pick.champion) }} />
       <div className="roast__shade roast__shade--red" />
-      <div className={`roast__deaths${pick.deaths > 10 ? " roast__deaths--many" : ""}`}>
-        {Array.from({ length: shown }, (_, i) => <div key={i}><img src={icon(pick.champion)} alt="" /></div>)}
-      </div>
-      <div className="roast__killer">
-        {pick.killer && (
-          <img src={icon(pick.killer)} alt="" style={{ transform: `scale(${0.55 + 0.5 * (shown / Math.max(1, pick.deaths))})` }} />
+      <div className="roast__fed">
+        {pick.deathLog.length > 0 && (
+          <div className="roast__map" style={{ backgroundImage: `url(${mapUrl})` }} aria-hidden="true">
+            <svg viewBox="0 0 100 100">
+              <polyline points={pins.slice(0, shown).map((pin) => `${pin.left},${pin.top}`).join(" ")} />
+            </svg>
+            {deaths.map((death, i) => (
+              <div
+                key={i}
+                className={`roast__pin${i === shown - 1 || shown === total ? " is-lit" : ""}${isSolo(death) ? " is-solo" : ""}`}
+                style={{ left: `${pins[i].left}%`, top: `${pins[i].top}%` }}
+              >
+                <img src={portrait} alt="" />
+                <b>{i + 1}</b>
+              </div>
+            ))}
+          </div>
         )}
-        <p>{label} ×{shown}</p>
+        <div className="roast__panel">
+          <div className="roast__toll">
+            <img src={portrait} alt="" style={{ filter: `grayscale(${shown / Math.max(1, total)})` }} />
+            <p>{nameOf(pick.champion)} {text.deaths}</p>
+            <strong key={shown}>{shown}</strong>
+          </div>
+          <ol className="roast__feed">
+            {deaths.map((death, i) => (
+              <li key={i} className={isSolo(death) ? "is-solo" : undefined}>
+                <i>{i + 1}</i>
+                <time>{Math.floor(death.second / 60)}:{String(death.second % 60).padStart(2, "0")}</time>
+                {death.killer && <img src={icon(death.killer)} alt="" />}
+                <span>{death.killer ? nameOf(death.killer) : text.executed}</span>
+                {isSolo(death) && <em>{text.solo}</em>}
+                {death.helpers.map((helper) => <img key={helper} className="roast__helper" src={icon(helper)} alt="" />)}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l13 13M20 4L7 17M4 15l5 5M20 15l-5 5" /></svg>
+                <img src={portrait} alt="" />
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </>
   );

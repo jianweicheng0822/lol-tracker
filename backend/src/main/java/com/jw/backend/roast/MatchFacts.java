@@ -22,7 +22,8 @@ public final class MatchFacts {
         boolean isSupport() { return "UTILITY".equals(role); }
     }
 
-    public record Kill(int second, int killerId, int victimId, List<Integer> assistIds) {}
+    /** @param x,y where the victim fell, in Riot's map units: (0, 0) is the blue base corner */
+    public record Kill(int second, int killerId, int victimId, List<Integer> assistIds, int x, int y) {}
 
     /** @param teamId the team that took it */
     public record Objective(int second, String name, int teamId) {}
@@ -78,7 +79,8 @@ public final class MatchFacts {
                     case "CHAMPION_KILL" -> {
                         List<Integer> assists = new ArrayList<>();
                         for (JsonNode a : e.path("assistingParticipantIds")) assists.add(a.asInt());
-                        kills.add(new Kill(second, e.path("killerId").asInt(0), e.path("victimId").asInt(0), assists));
+                        kills.add(new Kill(second, e.path("killerId").asInt(0), e.path("victimId").asInt(0), assists,
+                                e.path("position").path("x").asInt(0), e.path("position").path("y").asInt(0)));
                     }
                     case "ELITE_MONSTER_KILL" -> {
                         String name = switch (e.path("monsterType").asText("")) {

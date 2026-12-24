@@ -1,5 +1,5 @@
 import { makeMatchDetail } from "../test/fixtures";
-import { fillChampions, introLines, isRoastable, savedRoastLang, saveRoastLang, speakable } from "./roast";
+import { deathPauseMs, deathPins, fillChampions, introLines, isRoastable, savedRoastLang, saveRoastLang, speakable } from "./roast";
 import { readingTimeMs } from "./roastAudio";
 
 describe("isRoastable", () => {
@@ -40,4 +40,30 @@ it("remembers the language and starts in English", () => {
   expect(savedRoastLang()).toBe("en");
   saveRoastLang("zh");
   expect(savedRoastLang()).toBe("zh");
+});
+
+describe("deaths", () => {
+  const at = (x: number, y: number) => ({ second: 60, killer: null, helpers: [], x, y });
+
+  it("puts deaths where they happened, with the blue base at the bottom left", () => {
+    const [bot, top] = deathPins([at(12500, 1900), at(1900, 12500)]);
+    expect(bot.left).toBeGreaterThan(80);
+    expect(bot.top).toBeGreaterThan(80);
+    expect(top.left).toBeLessThan(20);
+    expect(top.top).toBeLessThan(20);
+  });
+
+  it("moves deaths in the same spot apart and keeps them on the map", () => {
+    const pins = deathPins(Array.from({ length: 20 }, () => at(14500, 300)));
+    pins.forEach((pin, i) => {
+      expect(Math.max(pin.left, pin.top)).toBeLessThanOrEqual(96);
+      pins.slice(0, i).forEach((other) =>
+        expect(Math.hypot(pin.left - other.left, pin.top - other.top)).toBeGreaterThan(7.9));
+    });
+  });
+
+  it("speeds up, but never gets too fast to follow", () => {
+    expect(deathPauseMs(0)).toBeGreaterThan(deathPauseMs(5));
+    expect(deathPauseMs(30)).toBe(280);
+  });
 });

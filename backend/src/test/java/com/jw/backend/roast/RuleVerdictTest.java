@@ -1,6 +1,8 @@
 package com.jw.backend.roast;
 
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.List;
 
@@ -18,7 +20,27 @@ class RuleVerdictTest {
         assertEquals("rules", roast.source());
         assertFalse(roast.win());
         assertEquals("Katarina", roast.worst().compare().opponent());
-        assertNull(roast.feeder().killer()); // no timeline kill of Alistar, so nobody is named
+        assertTrue(roast.worst().deathLog().isEmpty()); // only the feeder's deaths are shown
+    }
+
+    @Test
+    void listsTheFeedersDeaths_withWhoDidItAndWhere() {
+        assertEquals(List.of(
+                new RoastDto.Death(440, "Vayne", List.of("Leona"), 12209, 4623),
+                new RoastDto.Death(480, null, List.of(), 13000, 10000)), // a tower
+                new RuleVerdict(facts(), 100).toDto().feeder().deathLog());
+
+        MatchFacts noTimeline = new MatchFacts("NA1_1", RoastTestData.json(RoastTestData.detailJson(420, 1560)), null);
+        assertTrue(new RuleVerdict(noTimeline, 100).toDto().feeder().deathLog().isEmpty());
+    }
+
+    @Test
+    void readsVerdictsStoredBeforeDeathsWereIncluded() {
+        JsonNode old = RoastTestData.MAPPER.valueToTree(new RuleVerdict(facts(), 100).toDto());
+        ((ObjectNode) old.get("feeder")).put("killer", "Vayne").remove("deathLog");
+        RoastDto roast = RoastTestData.MAPPER.readValue(old.toString(), RoastDto.class);
+        assertEquals("Alistar", roast.feeder().champion());
+        assertTrue(roast.feeder().deathLog().isEmpty());
     }
 
     @Test

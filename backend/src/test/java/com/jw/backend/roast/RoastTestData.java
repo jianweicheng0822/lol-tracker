@@ -35,7 +35,10 @@ final class RoastTestData {
                 Map.entry("visionScore", 20), Map.entry("win", id > 5));
     }
 
-    /** Katarina kills Ahri alone at 5:12 and with help at 16:00; a dragon follows 30 seconds after that. */
+    /**
+     * Katarina kills Ahri alone at 5:12 and with help at 16:00; a dragon follows 30 seconds after that.
+     * Alistar dies to Vayne and Leona at 7:20 and to a tower at 8:00.
+     */
     static String timelineJson() {
         List<Map<String, Object>> frames = new ArrayList<>();
         for (int minute = 0; minute <= 20; minute++) {
@@ -46,6 +49,11 @@ final class RoastTestData {
             }
             List<Map<String, Object>> events = switch (minute) {
                 case 6 -> List.of(Map.of("type", "CHAMPION_KILL", "timestamp", 312_000, "killerId", 8, "victimId", 3));
+                case 8 -> List.of(
+                        Map.of("type", "CHAMPION_KILL", "timestamp", 440_000, "killerId", 9, "victimId", 5,
+                                "assistingParticipantIds", List.of(10), "position", Map.of("x", 12209, "y", 4623)),
+                        Map.of("type", "CHAMPION_KILL", "timestamp", 480_000, "killerId", 0, "victimId", 5,
+                                "position", Map.of("x", 13000, "y", 10000)));
                 case 17 -> List.of(
                         Map.of("type", "CHAMPION_KILL", "timestamp", 960_000, "killerId", 8, "victimId", 3,
                                 "assistingParticipantIds", List.of(7)),

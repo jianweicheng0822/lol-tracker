@@ -105,6 +105,13 @@ export function deathPins(deaths: RoastDeath[]): { left: number; top: number }[]
   return pins;
 }
 
+/** Split a line into its setup and its last sentence, the joke. The setup is empty if there's one sentence. */
+export function splitPunchline(text: string): [setup: string, punchline: string] {
+  const sentences = text.match(/.+?(?:[。？！]+|[.?!]+(?=\s|$)|$)\s*/g) ?? [text];
+  const punchline = sentences.pop() ?? "";
+  return [sentences.join("").trim(), punchline.trim()];
+}
+
 export const ROAST_TEXT = {
   en: {
     threw: "Threw the game", carried: "Got carried", fed: "Fed", tried: "Tried their best", deaths: "deaths", solo: "Solo kill", executed: "Executed",

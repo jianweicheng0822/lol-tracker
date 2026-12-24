@@ -1,10 +1,10 @@
 /**
  * @file roastAudio.ts
  * @description Voice and sound effects for the "Who threw?" show. The voice is the browser's own
- *   (Web Speech API) and the effects are synthesized, so there are no audio files and no cost.
+ *   (Web Speech API): its flat delivery is part of the joke. The effects are synthesized. So there are no audio files and no cost.
  * @module frontend.utils
  */
-import { speakable, type RoastLang } from "./roast";
+import { speakable, splitPunchline, type RoastLang } from "./roast";
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -22,16 +22,52 @@ function bestVoice(lang: RoastLang): SpeechSynthesisVoice | undefined {
     .sort((a, b) => score(b) - score(a))[0];
 }
 
+/** The silence before the joke. */
+const PUNCHLINE_PAUSE_MS = 550;
+
+/** Chrome loads its voices after the page asks for them; without waiting, the first line would be silent. */
+function voicesLoaded(): Promise<void> {
+  if (speechSynthesis.getVoices().length > 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      speechSynthesis.removeEventListener("voiceschanged", done);
+      resolve();
+    };
+    const timer = setTimeout(done, 1000);
+    speechSynthesis.addEventListener("voiceschanged", done);
+  });
+}
+
 export class RoastAudio {
   muted = false;
+  /** Goes up with every hush(), so a line that was cut off doesn't go on to its joke. */
+  private turn = 0;
   private ctx: AudioContext | null = null;
   // Chrome drops the end event of an utterance nothing refers to anymore, so keep them here
   private readonly speaking = new Set<SpeechSynthesisUtterance>();
 
-  /** Read a line aloud and resolve when it's done; without a voice, wait as long as it takes to read. */
-  speak(text: string, lang: RoastLang): Promise<void> {
-    const voice = this.muted || !("speechSynthesis" in window) ? undefined : bestVoice(lang);
+  /**
+   * Read a line aloud, with a pause before its last sentence, and resolve when it's done; without
+   * a voice, wait as long as it takes to read.
+   */
+  async speak(text: string, lang: RoastLang): Promise<void> {
+    const turn = this.turn;
+    const canSpeak = !this.muted && "speechSynthesis" in window;
+    if (canSpeak) await voicesLoaded();
+    if (turn !== this.turn) return;
+    const voice = canSpeak ? bestVoice(lang) : undefined;
     if (!voice) return wait(readingTimeMs(text, lang));
+    const [setup, punchline] = splitPunchline(text);
+    if (setup) {
+      await this.say(setup, lang, voice);
+      if (turn === this.turn) await wait(PUNCHLINE_PAUSE_MS);
+      if (turn !== this.turn) return;
+    }
+    await this.say(punchline, lang, voice);
+  }
+
+  private say(text: string, lang: RoastLang, voice: SpeechSynthesisVoice): Promise<void> {
     return new Promise((resolve) => {
       const utterance = new SpeechSynthesisUtterance(speakable(text, lang));
       this.speaking.add(utterance);
@@ -53,6 +89,7 @@ export class RoastAudio {
 
   /** Stop talking; a pending speak() resolves. */
   hush() {
+    this.turn++;
     if ("speechSynthesis" in window) speechSynthesis.cancel();
   }
 
